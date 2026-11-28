@@ -1,6 +1,6 @@
 # 광고 도메인 학습과 참고 자료
 
-최종 내용 갱신일: 2026-11-28
+최종 내용 갱신일: 2026-11-29
 
 운영 지침은 [AGENTS.md](../AGENTS.md)를 따른다. 관련 상태는 [프로젝트 맥락](project-context.md), 판단 근거는 [의사결정·실험 기록](decisions.md)을 참고한다.
 
@@ -153,6 +153,20 @@ AdMob 기존 문서의 View 추가 지연 예시는 미부착 상태의 로드 �
 가려진 View에 광고를 미리 연결하는 설계는 가능하지만, 이를 즉시 onShowSuccess로 전달하는 프로젝트의 명칭과 동기 계약을 업계 공통이라고 주장할 근거는 부족하다. LevelPlay처럼 실제 화면 표시를 뜻하는 콜백도 있으므로 사용자가 두 의미를 혼동할 가능성을 API 사용성 문제로 검토한다. 화면에 보이지 않으면 항상 표시 실패 콜백을 호출한다는 공통 규칙도 확인하지 못했다. 각 SDK의 일반 노출 콜백이 프로젝트의 면적 50%·연속 1초와 같다고 해석하지 않는다.
 
 AdMob에 별도의 배너 표시 완료 콜백이 없다는 설명을 호스트가 노출 측정을 전부 구현해야 한다는 뜻으로 확장하지 않는다. AdMob은 onAdImpression으로 SDK가 노출을 기록한 사실을 전달한다. 임의의 시점에 현재 보이는지 조회하는 것, 화면에 처음 나타났다는 별도 이벤트, SDK의 노출 기록과 조회 가능성 기준은 서로 다른 계약이다. 프로젝트에서 첫 표시 이벤트를 추가할 때도 이를 모든 광고 시스템의 일반 노출 정의로 확정하지 않는다.
+
+### 첫 화면 표시와 가시 상태 변화의 구분 — 2026-11-29
+
+[AdMob Next-Gen PiP 콜백](https://developers.google.com/admob/android/next-gen/reference/com/google/android/libraries/ads/mobile/sdk/pip/PictureInPictureAdEventCallback)은 onAdShown과 onAdHidden을 노출 기록 콜백과 구분한다. [LevelPlay 배너 이전 가이드](https://docs.unity.com/en-us/grow/levelplay/sdk/android/migrate-banner-ad-unit-api)는 onAdDisplayed를 화면에 표시되고 보이는 경우의 콜백으로 설명한다. 이 설명에서 같은 adId의 숨김 후 복귀에 대한 횟수나 adId별 최초 한 번이라는 보장까지 확인하지는 못했다. MAX의 배너 예제는 onAdDisplayed와 onAdHidden을 전체 화면 광고 전용으로 제한한다. 서로 다른 형식과 인터페이스의 이름을 같은 계약으로 일반화하지 않는다. 외부 SDK에서 실제 반복 표시 실험은 수행하지 않았다.
+
+프로젝트 설계에서는 한 광고가 처음 화면 표시 조건을 충족한 사건과 조건 미충족에서 충족으로 바뀌는 매번의 사건을 구분한다. 전자는 adId별 최초 한 번이 자연스럽고 후자는 다시 화면에 나타난 경우도 전달할 수 있다. 반복 전달을 선택해도 그리기 검사마다 호출하지 않고 상태 전환을 검출해야 한다. 창 포커스 조건을 포함하면 포커스 복귀도 이 조건의 재충족에 해당하며 실제 이미지가 사라졌다 나타난 것과 항상 같지는 않다. 화면 표시 콜백의 반복 자체를 부정 노출로 취급하지 않고 onImpression 중복 억제와 서버 집계는 별도로 유지한다. 현재 요구가 처음 나타난 사실 확인이면 최초 한 번을 제안할 수 있지만 업계 공통 필수 규칙이나 현재 가시 상태 조회로 설명하지 않는다.
+
+### 매체 앱의 시간 측정과 View 밖 광고 로드 — 2026-11-29
+
+매체 앱은 광고 서버를 운영하지 않아도 광고 영역의 위치와 크기, 로드 시점과 화면 이동을 결정한다. 요청부터 로드 완료까지는 통신·소재 준비 지연, show 요청부터 최초 화면 표시까지는 반영 후 레이아웃·숨김·스크롤 등의 대기, 화면 표시 후의 가시 시간은 별도 지표다. 표시가 오래 걸려 빈 영역이 유지되는 원인 진단, 다음 화면 진입 전 로드 시점 조절, 지면 배치의 품질 평가가 가능한 활용 가설이다. 재등장 횟수는 스크롤과 배치 진단의 참고값이며 같은 광고를 여러 번 과금할 근거가 아니다. 최초 표시 시각과 해제 시각의 차이를 총 가시 시간으로 계산하면 중간 숨김을 포함하므로 부정확하다.
+
+[AdMob 응답 정보](https://developers.google.com/admob/android/next-gen/response-info)는 광고 공급원별 getLatencyMillis로 로드 지연을 제공하며, 이는 화면에 나타나기까지의 전체 시간과 다르다. [Ad Manager Active View 보고](https://support.google.com/admanager/answer/3154105?hl=en)에는 가시성 관련 지표가 있지만 [플랫폼 지원 표](https://support.google.com/admanager/answer/7079212?hl=en)는 평균 가시 시간이 모바일 앱 인벤토리에서 지원되지 않는다고 명시한다. 웹 보고서와 Android SDK의 실시간 콜백 제공을 혼동하지 않는다. 이번 프로젝트에 가시 시간과 재등장 수집이 필요하다고 확정하거나 공인 측정이라고 주장하지 않는다.
+
+[AdMob Next-Gen BannerAdPreloader](https://developers.google.com/admob/android/next-gen/reference/com/google/android/libraries/ads/mobile/sdk/banner/BannerAdPreloader)는 미리 로드한 광고를 pollAd로 반환한다. [AdView.registerBannerAd](https://developers.google.com/admob/android/next-gen/reference/com/google/android/libraries/ads/mobile/sdk/banner/AdView#registerBannerAd(com.google.android.libraries.ads.mobile.sdk.banner.BannerAd,android.app.Activity))는 BannerAd를 View에 연결하고 Activity를 받는다. 이는 배너 로드 객체와 표시 View를 구분하는 공식 API 사례다. [MAX 전면 광고 가이드](https://support.applovin.com/en/max/android/ad-formats/interstitial-ads)도 MaxInterstitialAd 객체로 로드와 표시를 제어한다. 후자는 다른 광고 형식의 사례이며 같은 배너 기능이나 임의의 ViewModel 보관 안전성을 뜻하지 않는다. 공개 광고 객체라도 내부 Activity·View 참조와 SDK 수명 계약을 확인해야 한다.
 
 ## 학습에 참고한 일차 자료
 

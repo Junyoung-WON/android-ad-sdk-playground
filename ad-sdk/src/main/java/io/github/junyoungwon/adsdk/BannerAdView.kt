@@ -14,6 +14,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.MainThread
 import coil.ImageLoader
+import io.github.junyoungwon.adsdk.internal.BannerDisplayTracker
 import io.github.junyoungwon.adsdk.internal.BannerHttpSource
 import io.github.junyoungwon.adsdk.internal.BannerImageLoader
 import io.github.junyoungwon.adsdk.internal.BannerImpressionTracker
@@ -32,6 +33,9 @@ import okhttp3.OkHttpClient
  * [load]는 광고 데이터와 이미지 준비를 완료하고, [show]는 로드 완료된 광고를 View에 반영한다.
  * 로드 완료와 광고 표시 성공은 실제 화면 가시성이나 노출 조건 충족을 보장하지 않는다.
  * 재로드 중에도 기존 광고를 유지하고, 새로 로드 완료된 광고를 show할 때 교체한다.
+ *
+ * [show]의 반환값은 동기적인 View 반영 결과다. [setDisplayListener]는 이미지 영역이 일부라도
+ * 보이는 최초 화면 표시 조건을 관찰해 adId별 한 번 onAdDisplayed를 호출한다.
  *
  * [setImpressionListener]로 onImpression 콜백을 받을 리스너를 등록한다. 창에 포커스가 있고 이미지 면적의 50% 이상이
  * 연속 1초 보이면 이 View에서 adId별로 onImpression 콜백을 한 번 호출한다.
@@ -89,19 +93,22 @@ public class BannerAdView @JvmOverloads constructor(
     private var destroyed = false
     // 세션의 최신 로드 광고(B)와 별개로, 현재 View에 반영된 광고(A)를 관찰한다.
     private val impressions = BannerImpressionTracker(SystemClock::uptimeMillis)
+    private val displays = BannerDisplayTracker()
     private var displayedAd: PreparedBanner? = null
     private var impressionListener: BannerAdImpressionListener? = null
+    private var displayListener: BannerAdDisplayListener? = null
     private var trackingReady = false
-    // 호스트의 show 결과 콜백이 반환되기 전에는 노출 콜백을 중첩 호출하지 않는다.
+    // 반영과 기존 결과 콜백 처리 중에는 화면 표시 및 노출 콜백을 중첩 호출하지 않는다.
     private var showCallbackDepth = 0
+    private var displayCallbackDepth = 0
     private var observedTree: ViewTreeObserver? = null
-    private val impressionCheck = Runnable { checkImpression() }
+    private val visibilityCheck = Runnable { checkVisibility() }
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
-        checkImpression()
+        checkVisibility()
         true
     }
-    private val scrollListener = ViewTreeObserver.OnScrollChangedListener { checkImpression() }
-    private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { checkImpression() }
+    private val scrollListener = ViewTreeObserver.OnScrollChangedListener { checkVisibility() }
+    private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { checkVisibility() }
 
     init {
         addView(image, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -125,6 +132,28 @@ public class BannerAdView @JvmOverloads constructor(
         if (destroyed) return
         impressionListener = listener
     }
+
+    /**
+     * 최초 화면 표시 이벤트의 리스너를 등록하거나 교체한다. null이면 등록을 해제한다.
+     * 광고 교체 후에도 등록을 유지하며, 리스너 없이 이미 판정한 이벤트는 소급하지 않는다.
+     * 같은 adId의 숨김 후 복귀나 반복 show로 추가 호출하지 않는다. destroy 이후 등록은 무시한다.
+     */
+    @MainThread
+    public fun setDisplayListener(listener: BannerAdDisplayListener?) {
+        requireMainThread()
+        if (destroyed) return
+        displayListener = listener
+    }
+
+    /**
+     * 최신 로드 완료 광고의 이미지와 정보를 View에 반영하고 결과를 동기적으로 반환한다.
+     * 반영 실패 시 기존 광고는 유지한다. 미부착이나 숨김 상태의 반영도 가능하다.
+     * 반환값은 화면 표시나 노출 조건 충족을 보장하지 않는다.
+     * 최초 화면 표시는 setDisplayListener, 노출 조건 충족은 setImpressionListener로 구독한다.
+     * 반복 호출로 같은 adId의 화면 표시 및 노출 이력을 초기화하지 않는다.
+     */
+    @MainThread
+    public fun show(): BannerAdApplyResult = runShowOperation { applyLatestBanner() }
 
     /**
      * 광고 데이터 요청과 이미지 다운로드, 디코딩을 시작한다. 모두 완료하면 onLoaded 콜백을 호출한다.
@@ -155,21 +184,44 @@ public class BannerAdView @JvmOverloads constructor(
      *
      * @param listener 이번 호출의 광고 표시 결과를 받을 리스너. SDK는 이후 이벤트를 위해 보관하지 않는다.
      */
+    @Deprecated(
+        "View 반영 결과는 show()의 반환값으로 확인하고 최초 화면 표시는 setDisplayListener로 구독하세요.",
+        level = DeprecationLevel.WARNING
+    )
+    @Suppress("DEPRECATION")
     @MainThread
     public fun show(listener: BannerAdShowListener) {
+        runShowOperation {
+            when (val result = applyLatestBanner()) {
+                is BannerAdApplyResult.Applied -> listener.onShowSuccess(result.adInfo)
+                is BannerAdApplyResult.Failed -> listener.onShowFailed(result.error)
+            }
+        }
+    }
+
+    /** 기존 동기 콜백과 새 반환 API가 동일한 반영 로직을 사용한다. */
+    private fun applyLatestBanner(): BannerAdApplyResult {
+        // bindPrepared는 두 콜백 중 하나를 호출 안에서 정확히 한 번 실행한다.
+        lateinit var result: BannerAdApplyResult
+        session.bindPrepared(
+            render = { prepared ->
+                bindBanner(prepared)
+                result = BannerAdApplyResult.Applied(prepared.info)
+            },
+            onUnavailable = { result = BannerAdApplyResult.Failed(it) }
+        )
+        return result
+    }
+
+    /** 반영과 기존 결과 콜백 처리가 끝난 후 화면 조건 검사를 예약한다. */
+    private inline fun <T> runShowOperation(block: () -> T): T {
         requireMainThread()
         showCallbackDepth++
-        try {
-            session.bindPrepared(
-                render = { prepared ->
-                    bindBanner(prepared)
-                    listener.onShowSuccess(prepared.info)
-                },
-                onUnavailable = listener::onShowFailed
-            )
+        return try {
+            block()
         } finally {
             showCallbackDepth--
-            if (showCallbackDepth == 0 && !destroyed) post(impressionCheck)
+            if (showCallbackDepth == 0 && !destroyed) post(visibilityCheck)
         }
     }
 
@@ -184,8 +236,10 @@ public class BannerAdView @JvmOverloads constructor(
         requireMainThread()
         if (destroyed) return
         destroyed = true
-        stopImpressionObservation()
+        stopVisibilityObservation()
         impressions.destroy()
+        displays.destroy()
+        displayListener = null
         impressionListener = null
         displayedAd = null
         session.destroy()
@@ -222,13 +276,13 @@ public class BannerAdView @JvmOverloads constructor(
             it.addOnScrollChangedListener(scrollListener)
             it.addOnGlobalLayoutListener(layoutListener)
         }
-        checkImpression()
+        checkVisibility()
     }
 
     /** 관찰을 중단하되 광고와 노출 이력은 유지한다. 재부착되면 연속 시간을 새로 측정한다. */
     override fun onDetachedFromWindow() {
         if (trackingReady) {
-            stopImpressionObservation()
+            stopVisibilityObservation()
         }
         super.onDetachedFromWindow()
     }
@@ -236,50 +290,64 @@ public class BannerAdView @JvmOverloads constructor(
     /** 포커스 상실과 복귀를 시간 판정에 반영한다. */
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        checkImpression()
+        checkVisibility()
     }
 
     /** 창이 숨겨지거나 다시 보이면 조건을 재확인한다. */
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        checkImpression()
+        checkVisibility()
     }
 
     /** 이 View나 상위 View의 가시성 변경을 반영한다. */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        checkImpression()
+        checkVisibility()
     }
 
     /**
-     * 현재 화면 상태를 Tracker에 전달하고, 남은 시간 뒤의 검사와 새 노출 콜백을 연결한다.
-     * show 결과 콜백 중에는 노출 콜백을 중첩하지 않는다. 콜백 안에서 광고 교체나 해제가
-     * 일어날 수 있으므로 노출 리스너 호출 뒤에는 상태를 덮어쓰지 않는다.
+     * 화면 표시와 노출 조건을 각각 판정한다. 최초 화면 표시 콜백이 있다면 먼저 전달하고,
+     * 다음 검사에서 현재 광고와 가시 조건을 다시 읽어 노출 시간을 측정한다.
+     * show 처리나 화면 표시 콜백 안에는 관찰 콜백을 중첩하지 않는다. 노출 콜백 뒤에는 상태를 쓰지 않는다.
      */
-    private fun checkImpression() {
+    private fun checkVisibility() {
         // View 생성자에서 visibility 콜백이 올 수도 있으므로 필드 초기화 전에는 접근하지 않는다.
         if (!trackingReady || destroyed) return
-        removeCallbacks(impressionCheck)
-        val eligible = displayedAd != null && image.visibleImageFraction() >= 0.5f
-        if (showCallbackDepth > 0) {
+        removeCallbacks(visibilityCheck)
+        val fraction = image.visibleImageFraction()
+        val eligible = displayedAd != null && fraction >= 0.5f
+        if (showCallbackDepth > 0 || displayCallbackDepth > 0) {
             if (!eligible) impressions.stopObserving()
             return
         }
+        val firstDisplayed = displays.observe(displayedAd?.info, fraction > 0f)
+        val listener = displayListener
+        if (firstDisplayed != null && listener != null) {
+            // 검사 예약을 먼저 한다. 콜백에서 destroy하면 예약을 제거하고, 광고를 바꾸면 다음 검사에서 새 광고를 읽는다.
+            post(visibilityCheck)
+            displayCallbackDepth++
+            try {
+                listener.onAdDisplayed(firstDisplayed)
+            } finally {
+                displayCallbackDepth--
+            }
+            return
+        }
         val qualifiedAd = impressions.observe(eligible)
-        impressions.remainingMillis()?.let { postDelayed(impressionCheck, it) }
+        impressions.remainingMillis()?.let { postDelayed(visibilityCheck, it) }
         // 이후 상태를 덮어쓰지 않아 콜백 안에서 show/load/destroy할 수 있다.
         if (qualifiedAd != null) impressionListener?.onImpression(qualifiedAd)
     }
 
     /** 화면 관찰과 예약 작업을 함께 중단한다. 광고 정보와 이미 판정한 adId 이력은 보존한다. */
-    private fun stopImpressionObservation() {
-        removeImpressionObservers()
-        removeCallbacks(impressionCheck)
+    private fun stopVisibilityObservation() {
+        removeVisibilityObservers()
+        removeCallbacks(visibilityCheck)
         impressions.stopObserving()
     }
 
     /** 등록할 때 보관한 ViewTreeObserver에서 동일한 관찰자를 해제한다. */
-    private fun removeImpressionObservers() {
+    private fun removeVisibilityObservers() {
         observedTree?.takeIf { it.isAlive }?.let {
             it.removeOnPreDrawListener(preDrawListener)
             it.removeOnScrollChangedListener(scrollListener)
