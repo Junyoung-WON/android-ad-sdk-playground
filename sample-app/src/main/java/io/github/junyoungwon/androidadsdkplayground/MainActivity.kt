@@ -20,8 +20,7 @@ import io.github.junyoungwon.adsdk.BannerAdListener
 import io.github.junyoungwon.adsdk.BannerAdRequest
 import io.github.junyoungwon.adsdk.BannerAdView
 import io.github.junyoungwon.adsdk.BannerAdInfo
-import io.github.junyoungwon.adsdk.BannerAdShowError
-import io.github.junyoungwon.adsdk.BannerAdShowListener
+import io.github.junyoungwon.adsdk.BannerAdApplyResult
 import io.github.junyoungwon.adsdk.BannerAdImpressionListener
 import java.util.UUID
 
@@ -75,10 +74,19 @@ class MainActivity : AppCompatActivity() {
         val destroy = findViewById<Button>(R.id.destroy_banner)
         val toggle = findViewById<Button>(R.id.toggle_banner)
         val impressionStatus = findViewById<TextView>(R.id.impression_status)
+        val displayStatus = findViewById<TextView>(R.id.display_status)
+        var displayCount = 0
         var impressionCount = 0
         fun createBanner() {
             container.removeAllViews()
             banner = BannerAdView(this)
+            displayCount = 0
+            displayStatus.setText(R.string.display_initial)
+            banner.setDisplayListener { adInfo ->
+                displayCount++
+                record("onAdDisplayed 콜백 수신: 광고=${adInfo.adId} 횟수=$displayCount")
+                displayStatus.text = getString(R.string.display_detected, displayCount, adInfo.adId)
+            }
             impressionCount = 0
             impressionStatus.setText(R.string.impression_initial)
             banner.setImpressionListener(object : BannerAdImpressionListener {
@@ -130,17 +138,16 @@ class MainActivity : AppCompatActivity() {
             })
         }
         show.setOnClickListener {
-            banner.show(object : BannerAdShowListener {
-                override fun onShowSuccess(adInfo: BannerAdInfo) {
-                    record("광고 표시 성공 · 지면=${adInfo.placementId} 광고=${adInfo.adId}")
-                    status.text = getString(R.string.banner_bound, adInfo.adId)
+            when (val result = banner.show()) {
+                is BannerAdApplyResult.Applied -> {
+                    record("View 반영 완료: 광고=${result.adInfo.adId}")
+                    status.text = getString(R.string.banner_bound, result.adInfo.adId)
                 }
-
-                override fun onShowFailed(error: BannerAdShowError) {
-                    record("광고 표시 실패 · 코드=${error.code}")
-                    status.text = getString(R.string.banner_show_failed, error.code.name, error.message)
+                is BannerAdApplyResult.Failed -> {
+                    record("View 반영 실패: 코드=${result.error.code}")
+                    status.text = getString(R.string.banner_show_failed, result.error.code.name, result.error.message)
                 }
-            })
+            }
         }
         destroy.setOnClickListener {
             banner.destroy()
