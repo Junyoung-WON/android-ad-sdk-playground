@@ -39,8 +39,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 로컬 HTTP 서버에서 받은 광고를 Android에서 디코딩하고 실제 SDK View에 반영해 검증한다.
- * 기존 load와 show의 연동 경로를 유지해 deprecated API의 호환성도 확인한다.
+ * 로컬 HTTP 서버에서 받은 광고를 Android에서 디코딩하고 실제 SDK View에 반영해 검증합니다.
+ * 기존 load와 show의 연동 경로를 유지해 deprecated API의 호환성도 확인합니다.
  */
 @RunWith(AndroidJUnit4::class)
 class BannerIntegrationTest {

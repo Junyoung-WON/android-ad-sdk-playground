@@ -4,7 +4,7 @@ import io.github.junyoungwon.adsdk.BannerAdInfo
 import org.junit.Assert.*
 import org.junit.Test
 
-/** 가시 조건을 입력해 광고 정보 또는 null 반환을 검증한다. 실제 View 관찰과 콜백은 기기 테스트에서 확인한다. */
+/** 가시 조건을 입력해 광고 정보 또는 null 반환을 검증합니다. 실제 View 관찰과 콜백은 기기 테스트에서 확인합니다. */
 class BannerDisplayTrackerTest {
     private val adA = BannerAdInfo("A", "banner")
     private val adB = BannerAdInfo("B", "banner")

@@ -5,11 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /**
- * View가 전달한 가시 조건과 경과 시간에 따라 observe의 반환값이 달라지는지 검증한다.
- * observe(eligible = true)는 View가 가시 면적과 창 상태 등의 조건을 충족했다고 전달한다는 뜻이다.
- * adId는 서버가 광고 응답마다 발급한 고유 식별값이다. 객체나 placementId가 달라도 adId가 같으면 같은 광고다.
- * observe는 adId별 최초 노출 조건 충족 시 BannerAdInfo를 반환한다. 그 외의 null은 새 판정 결과가 없다는 뜻이다.
- * 실제로 기다리지 않고 nowMillis를 바꿔 시간을 진행한다. 실제 View나 리스너 콜백은 이 테스트에서 다루지 않는다.
+ * View가 전달한 가시 조건과 경과 시간에 따라 observe의 반환값이 달라지는지 검증합니다.
+ * observe(eligible = true)는 View가 가시 면적과 창 상태 등의 조건을 충족했다고 전달한다는 뜻입니다.
+ * adId는 서버가 광고 응답마다 발급한 고유 식별값입니다. 객체나 placementId가 달라도 adId가 같으면 같은 광고입니다.
+ * observe는 adId별 최초 노출 조건 충족 시 BannerAdInfo를 반환합니다. 그 외의 null은 새 판정 결과가 없다는 뜻입니다.
+ * 실제로 기다리지 않고 nowMillis를 바꿔 시간을 진행합니다. 실제 View나 리스너 콜백은 이 테스트에서 다루지 않습니다.
  */
 class BannerImpressionTrackerTest {
     private val adA = BannerAdInfo("A", "banner")

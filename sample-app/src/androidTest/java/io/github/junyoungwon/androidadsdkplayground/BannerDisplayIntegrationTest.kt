@@ -25,7 +25,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 실제 View와 HTTP 응답으로 반영 결과, 최초 화면 표시, 노출 콜백의 의미와 수명을 구분한다. */
+/** 실제 View와 HTTP 응답으로 반영 결과, 최초 화면 표시, 노출 콜백의 의미와 수명을 구분합니다. */
 @RunWith(AndroidJUnit4::class)
 class BannerDisplayIntegrationTest {
     private lateinit var server: MockWebServer
