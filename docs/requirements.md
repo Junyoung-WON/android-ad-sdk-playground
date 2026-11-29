@@ -45,7 +45,7 @@
 | 항목 | 현재 동작 |
 | --- | --- |
 | 공개 API | `BannerAdView.load(BannerAdRequest, BannerAdListener)`, `show(): BannerAdApplyResult`, `setDisplayListener(BannerAdDisplayListener?)`, `setImpressionListener(BannerAdImpressionListener?)`, `destroy()` |
-| 스레드 | 공개 메서드는 메인 스레드에서 호출. 다른 스레드 호출은 `IllegalStateException`. 콜백도 메인 스레드에서 전달 |
+| 스레드 | BannerAdView의 공개 메서드는 메인 스레드에서 호출. 다른 스레드 호출은 `IllegalStateException`. View의 콜백도 메인 스레드에서 전달. 반환 결과 처리 확장함수는 호출한 스레드에서 동기 실행 |
 | 로드 완료 | 광고 데이터 검증과 이미지 다운로드·디코딩이 끝난 뒤 `onLoaded()`. 이때 이미지와 광고 라벨은 아직 View에 반영하지 않음 |
 | View 반영 | `show()`가 마지막 load에서 로드 완료된 광고를 반영한 뒤 Applied(adInfo)를 반환. 반영할 수 없으면 Failed(error). 기존 show(listener)는 동기 콜백 계약을 유지하며 deprecated WARNING 상태 |
 | 화면 표시와 노출 구분 | show 반환값은 View 반영 결과. 최초 화면 표시는 onAdDisplayed, 50%·연속 1초 조건은 onImpression으로 각각 관찰 |
@@ -115,6 +115,8 @@ BannerAdInfo에는 adId와 placementId만 담는다. 이미지 객체와 내부 
 ### 최초 화면 표시와 반환 API — 적용
 
 2026-11-29 사용자 선택을 바탕으로 show()의 반영 결과와 최초 화면 표시 이벤트를 분리했다. 이전 방향 합의는 D-025, 이번 구현 선택과 검증은 [D-028](decisions.md#d-028--최초-화면-표시-이벤트와-반환-api-구현)을 따른다.
+
+반환 결과는 when으로 분기하거나 onAdApplied와 onAdApplyFailed로 처리할 수 있다. 두 확장함수는 해당 결과일 때 action을 현재 스레드에서 동기 실행하고 동일한 결과 객체를 반환한다. action을 보관하거나 예외를 실패 결과로 바꾸지 않는다. 한쪽 처리를 생략해도 컴파일되며, 같은 결과에 반복 호출하면 매번 처리한다. show가 반환된 뒤의 호스트 처리이므로 기존 show(listener)의 콜백 중첩 차단은 적용되지 않는다. 사용 예와 자세한 주의사항은 [BannerAdApplyResult의 KDoc](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdApplyResult.kt)에 명시한다.
 
 | 항목 | 계약 |
 | --- | --- |

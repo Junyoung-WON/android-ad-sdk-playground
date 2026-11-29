@@ -166,13 +166,15 @@ showButton.setOnClickListener {
 - `load()`를 다시 호출하면 이전 작업을 취소하고, 로드는 완료됐지만 아직 View에 반영하지 않은 광고를 버립니다. 이미 표시한 광고는 유지하고 가장 최근에 로드 완료된 광고를 `show()`할 때 교체합니다. 새 로드가 실패해도 기존 광고 표시는 유지합니다.
 - `show()`는 마지막 load에서 로드 완료된 광고를 View에 반영하고 `BannerAdApplyResult.Applied(adInfo)` 또는 `Failed(error)`를 동기적으로 반환합니다. 반환값은 실제 가시성이나 노출을 보장하지 않습니다. 반복 show는 매번 반영 결과를 반환합니다.
 - 사용을 마칠 때 `destroy()`를 호출합니다. 샘플의 `Activity.onDestroy()`처럼 호스트가 수명을 관리합니다. 반복 해제는 안전하며, 해제 후 `load()`는 무시하고 `show()`는 Failed에 DESTROYED 원인을 담아 반환합니다.
-- API 호출·콜백은 메인 스레드입니다. 단순 detach·백그라운드 전환으로 자동 해제·재로드하지 않습니다. 회전으로 Activity가 재생성되면 새 배너를 수동 로드합니다.
+- BannerAdView의 API와 콜백은 메인 스레드에서 사용합니다. 반환 결과의 onAdApplied와 onAdApplyFailed는 호출한 스레드에서 동기 실행합니다. 단순 detach·백그라운드 전환으로 자동 해제·재로드하지 않습니다. 회전으로 Activity가 재생성되면 새 배너를 수동 로드합니다.
 - 각 HTTP 호출의 제한 시간은 5초이며 전체 로드 5초 제한이 아닙니다. SDK의 자동 `load()` 재호출·광고 캐시는 없습니다. OkHttp의 기본 연결 복구는 허용하므로, 끊긴 연결 등에서 GET이 재시도될 수 있습니다.
 - 응답 형식·오류 분류는 [현재 계약](docs/requirements.md#첫-배너에-적용한-계약), 전체 연동 예시는 [MainActivity](sample-app/src/main/java/io/github/junyoungwon/androidadsdkplayground/MainActivity.kt)를 참고합니다.
 
 기존 `show(BannerAdShowListener)`와 `BannerAdShowListener`는 WARNING deprecated 상태로 유지합니다. 기존 코드는 호출 안에서 onShowSuccess 또는 onShowFailed를 전달받으며 의미와 동작은 바뀌지 않습니다. 새 코드는 show()의 반환값을 확인하고, 최초 화면 표시를 구독하려면 setDisplayListener를 등록합니다. onShowSuccess를 onAdDisplayed로 단순 치환하면 동기 반영 결과를 비동기 관찰 이벤트로 바꾸게 되므로 같은 이전 방식이 아닙니다.
 
 광고 반영 오류는 `NOT_LOADED`, `LOADING`, `LOAD_FAILED`, `DESTROYED`로 구분합니다. LOAD_FAILED의 error.loadError에는 원래 로드 실패 원인이 담깁니다. 결과에는 View와 이미지 참조가 없어 Activity나 Fragment가 앱 이벤트로 변환해 ViewModel에 전달할 수 있습니다. 기존 API의 실제 제거와 지원 종료 버전은 아직 정하지 않았습니다.
+
+when 분기 대신 `banner.show().onAdApplied { ... }.onAdApplyFailed { ... }`로 결과를 처리할 수도 있습니다. 이는 이미 반환된 결과를 처리하는 편의 함수이며 이벤트 리스너를 등록하지 않습니다. action의 예외는 그대로 전파하며 뒤의 실패 처리 함수가 잡지 않습니다. 사용 예와 실행 순서 주의사항은 [KDoc](ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdApplyResult.kt)을 참고합니다.
 
 ## 최초 화면 표시 확인
 

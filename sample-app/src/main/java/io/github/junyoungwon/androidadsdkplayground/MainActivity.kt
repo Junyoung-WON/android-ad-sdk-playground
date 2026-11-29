@@ -20,8 +20,9 @@ import io.github.junyoungwon.adsdk.BannerAdListener
 import io.github.junyoungwon.adsdk.BannerAdRequest
 import io.github.junyoungwon.adsdk.BannerAdView
 import io.github.junyoungwon.adsdk.BannerAdInfo
-import io.github.junyoungwon.adsdk.BannerAdApplyResult
 import io.github.junyoungwon.adsdk.BannerAdImpressionListener
+import io.github.junyoungwon.adsdk.onAdApplied
+import io.github.junyoungwon.adsdk.onAdApplyFailed
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -138,15 +139,12 @@ class MainActivity : AppCompatActivity() {
             })
         }
         show.setOnClickListener {
-            when (val result = banner.show()) {
-                is BannerAdApplyResult.Applied -> {
-                    record("View 반영 완료: 광고=${result.adInfo.adId}")
-                    status.text = getString(R.string.banner_bound, result.adInfo.adId)
-                }
-                is BannerAdApplyResult.Failed -> {
-                    record("View 반영 실패: 코드=${result.error.code}")
-                    status.text = getString(R.string.banner_show_failed, result.error.code.name, result.error.message)
-                }
+            banner.show().onAdApplied { adInfo ->
+                record("View 반영 완료: 광고=${adInfo.adId}")
+                status.text = getString(R.string.banner_bound, adInfo.adId)
+            }.onAdApplyFailed { error ->
+                record("View 반영 실패: 코드=${error.code}")
+                status.text = getString(R.string.banner_show_failed, error.code.name, error.message)
             }
         }
         destroy.setOnClickListener {
