@@ -7,7 +7,7 @@
 - `:ad-sdk`: 이미지 배너 로드와 광고 표시, 노출 조건 판정, 자원 해제를 제공합니다.
 - `:sample-app`: SDK를 의존하는 매체 앱 역할. 로드·광고 표시·해제를 별도 조작하고 모의 응답을 선택할 수 있습니다.
 - `mock-server`: Python 표준 라이브러리로 동작하는 로컬 서버입니다. 광고 JSON과 합성 PNG를 제공합니다.
-- 노출 판정은 이미지 면적 50% 이상이 연속 1초 보이고 창에 포커스가 있을 때 알리는 프로젝트 정책입니다. 클릭과 서버 트래킹, 프리로드는 미구현입니다. 현재 계약과 미정 범위는 [요구사항](docs/requirements.md)을 따릅니다.
+- 최초 화면 표시는 일부 이미지 가시 조건을 충족할 때 adId별 한 번 onAdDisplayed로 전달합니다. 노출 판정은 이미지 면적 50% 이상이 연속 1초 보이고 창에 포커스가 있을 때 onImpression으로 전달하는 프로젝트 정책입니다. 클릭과 서버 트래킹, 프리로드는 미구현입니다. 현재 계약과 미정 범위는 [요구사항](docs/requirements.md)을 따릅니다.
 
 ```text
 ad-sdk/       Android Library → AAR
@@ -16,7 +16,7 @@ mock-server/  광고 JSON·이미지·실패 응답을 제공하는 로컬 서�
 docs/         문제·요구사항·학습·판단 근거
 ```
 
-SDK는 광고 준비와 View 반영, 노출 조건 관찰과 자원 해제를, 샘플 앱은 요청·광고 표시 시점과 사용 기간을 맡습니다. 모의 서버는 현재 광고 공급만 담당하며 이벤트 수신은 후속 구현 대상입니다.
+SDK는 광고 준비와 View 반영, 최초 화면 표시 및 노출 조건 관찰과 자원 해제를, 샘플 앱은 요청·광고 표시 시점과 사용 기간을 맡습니다. 모의 서버는 현재 광고 공급만 담당하며 이벤트 수신은 후속 구현 대상입니다.
 
 ## 개발 환경
 
@@ -123,6 +123,10 @@ Debug 샘플은 `127.0.0.1`의 HTTP만 예외로 허용합니다. SDK와 Release
 호스트 앱에서 `implementation(project(":ad-sdk"))`를 추가합니다. `BannerAdView`를 레이아웃에 배치하고, 아래처럼 메인 스레드에서 호출합니다. 샘플은 높이 100dp의 영역을 사용합니다.
 
 ```kotlin
+// View 반영 후, 이미지 영역이 일부라도 보인 최초 시점을 관찰합니다.
+banner.setDisplayListener { adInfo ->
+    displayStatus.text = "최초 화면 표시: ${adInfo.adId}"
+}
 // 이 View의 모든 광고에 사용합니다. 광고 교체마다 다시 등록하지 않습니다.
 banner.setImpressionListener(object : BannerAdImpressionListener {
     override fun onImpression(adInfo: BannerAdInfo) {
@@ -147,29 +151,36 @@ banner.load(
     }
 )
 showButton.setOnClickListener {
-    banner.show(object : BannerAdShowListener {
-        override fun onShowSuccess(adInfo: BannerAdInfo) {
-            status.text = "반영한 광고: ${adInfo.adId} / ${adInfo.placementId}"
+    when (val result = banner.show()) {
+        is BannerAdApplyResult.Applied -> {
+            status.text = "반영한 광고: ${result.adInfo.adId}"
         }
-
-        override fun onShowFailed(error: BannerAdShowError) {
-            status.text = "${error.code}: ${error.message}"
+        is BannerAdApplyResult.Failed -> {
+            status.text = "${result.error.code}: ${result.error.message}"
             // 실패해도 이전 광고가 표시 중일 수 있으므로 영역을 숨기지 않습니다.
         }
-    })
+    }
 }
 ```
 
-- `load()`를 다시 호출하면 이전 작업을 취소하고, 로드는 완료됐지만 아직 View에 반영하지 않은 광고를 버립니다. 이미 표시한 광고는 유지하고 가장 최근에 로드 완료된 광고를 `show(listener)`할 때 교체합니다. 새 로드가 실패해도 기존 광고 표시는 유지합니다.
-- `show(listener)`는 마지막 load에서 로드 완료된 광고의 이미지를 반영한 뒤 `onShowSuccess(adInfo)`를 호출합니다. 실패하면 `onShowFailed(error)`를 호출합니다. 콜백은 show 호출 안에서 메인 스레드로 한 번 전달되며 실제 가시성이나 노출을 보장하지 않습니다. 반복 show는 매번 결과를 전달합니다.
-- 사용을 마칠 때 `destroy()`를 호출합니다. 샘플의 `Activity.onDestroy()`처럼 호스트가 수명을 관리합니다. 반복 해제는 안전하며, 해제 후 `load()`는 무시하고 `show(listener)`는 DESTROYED를 전달합니다.
-- API 호출·콜백은 메인 스레드입니다. 단순 detach·백그라운드 전환으로 자동 해제·재로드하지 않습니다. 회전으로 Activity가 재생성되면 새 배너를 수동 로드합니다.
+- `load()`를 다시 호출하면 이전 작업을 취소하고, 로드는 완료됐지만 아직 View에 반영하지 않은 광고를 버립니다. 이미 표시한 광고는 유지하고 가장 최근에 로드 완료된 광고를 `show()`할 때 교체합니다. 새 로드가 실패해도 기존 광고 표시는 유지합니다.
+- `show()`는 마지막 load에서 로드 완료된 광고를 View에 반영하고 `BannerAdApplyResult.Applied(adInfo)` 또는 `Failed(error)`를 동기적으로 반환합니다. 반환값은 실제 가시성이나 노출을 보장하지 않습니다. 반복 show는 매번 반영 결과를 반환합니다.
+- 사용을 마칠 때 `destroy()`를 호출합니다. 샘플의 `Activity.onDestroy()`처럼 호스트가 수명을 관리합니다. 반복 해제는 안전하며, 해제 후 `load()`는 무시하고 `show()`는 Failed에 DESTROYED 원인을 담아 반환합니다.
+- BannerAdView의 API와 콜백은 메인 스레드에서 사용합니다. 반환 결과의 onAdApplied와 onAdApplyFailed는 호출한 스레드에서 동기 실행합니다. 단순 detach·백그라운드 전환으로 자동 해제·재로드하지 않습니다. 회전으로 Activity가 재생성되면 새 배너를 수동 로드합니다.
 - 각 HTTP 호출의 제한 시간은 5초이며 전체 로드 5초 제한이 아닙니다. SDK의 자동 `load()` 재호출·광고 캐시는 없습니다. OkHttp의 기본 연결 복구는 허용하므로, 끊긴 연결 등에서 GET이 재시도될 수 있습니다.
 - 응답 형식·오류 분류는 [현재 계약](docs/requirements.md#첫-배너에-적용한-계약), 전체 연동 예시는 [MainActivity](sample-app/src/main/java/io/github/junyoungwon/androidadsdkplayground/MainActivity.kt)를 참고합니다.
 
-광고 표시 리스너(`BannerAdShowListener`)는 이번 show 호출의 광고 표시 결과만 전달받습니다. SDK는 show가 반환되기 전에 콜백을 호출하고, 리스너를 멤버 변수에 저장해 이후 이벤트에 재사용하지 않습니다. 다음 show에도 리스너를 전달해야 하며 같은 객체를 다시 전달해도 됩니다. 노출 조건 충족을 계속 구독하려면 별도의 BannerAdImpressionListener를 View에 등록합니다.
+기존 `show(BannerAdShowListener)`와 `BannerAdShowListener`는 WARNING deprecated 상태로 유지합니다. 기존 코드는 호출 안에서 onShowSuccess 또는 onShowFailed를 전달받으며 의미와 동작은 바뀌지 않습니다. 새 코드는 show()의 반환값을 확인하고, 최초 화면 표시를 구독하려면 setDisplayListener를 등록합니다. onShowSuccess를 onAdDisplayed로 단순 치환하면 동기 반영 결과를 비동기 관찰 이벤트로 바꾸게 되므로 같은 이전 방식이 아닙니다.
 
-기존 `show(): Boolean`은 `show(BannerAdShowListener)`로 변경했습니다. 광고 표시 오류는 `NOT_LOADED`, `LOADING`, `LOAD_FAILED`, `DESTROYED`로 구분합니다. `LOAD_FAILED`라면 `error.loadError`에서 원래 로드 실패 원인도 확인할 수 있습니다. 광고 표시 상태 조회 API는 아직 제공하지 않습니다.
+광고 반영 오류는 `NOT_LOADED`, `LOADING`, `LOAD_FAILED`, `DESTROYED`로 구분합니다. LOAD_FAILED의 error.loadError에는 원래 로드 실패 원인이 담깁니다. 결과에는 View와 이미지 참조가 없어 Activity나 Fragment가 앱 이벤트로 변환해 ViewModel에 전달할 수 있습니다. 기존 API의 실제 제거와 지원 종료 버전은 아직 정하지 않았습니다.
+
+when 분기 대신 `banner.show().onAdApplied { ... }.onAdApplyFailed { ... }`로 결과를 처리할 수도 있습니다. 이는 이미 반환된 결과를 처리하는 편의 함수이며 이벤트 리스너를 등록하지 않습니다. action의 예외는 그대로 전파하며 뒤의 실패 처리 함수가 잡지 않습니다. 사용 예와 실행 순서 주의사항은 [KDoc](ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdApplyResult.kt)을 참고합니다.
+
+## 최초 화면 표시 확인
+
+최초 화면 표시는 View가 화면에 붙어 있고 상위 View와 창이 보이며 포커스가 있을 때, 이미지 영역이 일부라도 보이는 첫 조건 충족을 관찰합니다. 1초를 기다리지 않으며 onImpression과 구분합니다. show가 반환된 뒤 메인 스레드에서 onAdDisplayed(adInfo)를 호출하며, 한 View의 수명 동안 adId별 한 번입니다.
+
+샘플의 `최초 화면 표시 콜백 수신`과 `onImpression 콜백 수신`을 비교합니다. 미부착 또는 숨김 상태에서도 show의 Applied 반환은 가능하지만 최초 화면 표시 콜백은 조건을 충족할 때까지 대기합니다. 최초 관찰 전에 A를 B로 교체하면 B만 관찰하고, 해제하면 대기 중인 콜백도 취소합니다. 리스너가 없을 때 이미 판정한 이벤트를 나중에 소급하지 않습니다. 숨김 후 복귀와 같은 adId 재로드로 최초 콜백이 다시 발생하지 않으며 재등장 횟수와 총 가시 시간은 측정하지 않습니다.
 
 재로드 유지 동작은 A를 로드하고 광고 표시한 뒤, 응답 지연을 3초로 설정해 B를 로드하며 확인합니다. B 로딩 중과 준비 완료 후에도 A가 유지되고, 광고 표시 버튼을 누르면 B의 이미지가 View에 반영되고 광고 ID가 바뀝니다. 모의 서버는 같은 이미지를 반환하므로 픽셀 차이로 A/B를 구분할 수는 없습니다. 실패 시나리오로 재로드했을 때도 기존 이미지가 남는지 확인합니다. 새 화면으로 회전하면 기존처럼 배너를 해제하므로 유지되지 않습니다.
 
@@ -199,11 +210,11 @@ adId는 서버가 광고 응답마다 발급하는 고유 식별값입니다. �
 
 기기 테스트는 API 26 이상인 연결 기기·에뮬레이터가 필요합니다. 테스트 안에서 서버를 실행하므로 Python 모의 서버·ADB reverse는 필수 조건이 아닙니다. Gradle은 테스트 종료 후 테스트용 앱을 정리할 수 있으므로 시연하려면 샘플 앱을 다시 설치·실행합니다.
 
-2026-11-27 자동 검증 결과와 이전 수동 관찰:
+2026-11-29 자동 검증 결과와 이전 수동 관찰:
 
 - Debug APK·AAR 빌드 성공, 두 모듈 Lint 오류 0개. SDK 검사에 새 버전 안내 경고 12개, 샘플 검사에는 이슈가 없습니다.
-- SDK 단위 테스트 29개 통과: 노출 시간 경계와 중단, 광고 교체, adId별 중복 억제와 같은 adId의 시간 유지에 더해 로드 준비·광고 표시 분리, 이미지 실패, 재요청·해제 후 늦은 결과, 입력·응답 검증, HTTP/NoFill/통신/시간 초과, HTTP 취소 연결, 광고 표시 불가 사유와 실패 콜백 안에서의 재로드.
-- API 34 ARM64 에뮬레이터 통합 테스트 27개 통과: 이미지 가시 면적과 여백, 스크롤과 미부착, 상위 alpha와 회전 및 배율 변환, 판정 전 분리와 재부착, 숨김과 창 포커스, 리스너 등록 시점과 재진입, 같은 이미지와 새 adId의 재로드, 같은 adId 재사용 시 중복 콜백 억제에 더해 실제 이미지 디코딩, 기존 광고 표시 유지와 새 이미지 교체, 콜백의 광고 정보와 호출 스레드, NoFill과 이미지 실패 시 기존 광고 유지, 아직 광고 표시하지 않은 로드 완료된 광고 폐기, 해제와 재진입, HTTP/1.0 연결 복구, Activity 재생성과 지연값 복원.
+- SDK 단위 테스트 35개 통과: 최초 화면 표시 Tracker의 광고 미등록, 가시 조건과 adId 이력, 해제에 더해 노출 시간 경계와 중단, 광고 교체, adId별 중복 억제와 같은 adId의 시간 유지에 더해 로드 준비·광고 표시 분리, 이미지 실패, 재요청·해제 후 늦은 결과, 입력·응답 검증, HTTP/NoFill/통신/시간 초과, HTTP 취소 연결, 광고 표시 불가 사유와 실패 콜백 안에서의 재로드.
+- API 34 ARM64 에뮬레이터 통합 테스트 39개 통과: 새 반환 API의 상태별 오류, 최초 화면 표시와 노출 구분, 미부착과 숨김 및 포커스 대기, 표시 콜백 안의 교체와 해제, 늦은 리스너 등록과 구 API 호환성에 더해 이미지 가시 면적과 여백, 스크롤과 미부착, 상위 alpha와 회전 및 배율 변환, 판정 전 분리와 재부착, 숨김과 창 포커스, 리스너 등록 시점과 재진입, 같은 이미지와 새 adId의 재로드, 같은 adId 재사용 시 중복 콜백 억제에 더해 실제 이미지 디코딩, 기존 광고 표시 유지와 새 이미지 교체, 콜백의 광고 정보와 호출 스레드, NoFill과 이미지 실패 시 기존 광고 유지, 아직 광고 표시하지 않은 로드 완료된 광고 폐기, 해제와 재진입, HTTP/1.0 연결 복구, Activity 재생성과 지연값 복원.
 - 2026-11-26 샘플에서 광고 표시 후 onImpression 콜백 수신 1회, 같은 광고의 show 반복과 숨김 후 복귀에도 1회 유지를 확인했습니다.
 - 2026-11-23에는 Python 모의 서버·ADB reverse를 연결한 샘플에서 로드 완료 시 빈 영역, 광고 표시 버튼 후 합성 이미지·광고 라벨을 화면 캡처로 확인했습니다.
 - 실제 광고망과 공인 노출 측정, 화면 전환·회전·백그라운드 수명 전체, API 26·36 기기 실행, R8 활성화·외부 앱 AAR 연동은 미검증입니다.
@@ -213,13 +224,6 @@ adId는 서버가 광고 응답마다 발급하는 고유 식별값입니다. �
 
 ## 다음 작업
 
-현재 노출 판정 PR은 기존 기능과 계약으로 마무리하고, 화면 표시 콜백은 별도 후속 기능으로 구현합니다. 반영 결과는 최신 로드 완료 광고의 View 반영 결과, 화면 표시는 해당 광고가 화면에 나타난 사실의 관찰, 노출 판정은 현재 프로젝트의 면적·시간·창 상태 조건 충족으로 구분합니다. 현재 `onShowSuccess`는 반영 결과이며 화면 표시 콜백은 아직 제공하지 않습니다. 상세 의미와 적용 상태는 [요구사항](docs/requirements.md#반영-결과화면-표시노출-판정의-의미--방향-합의)을 따릅니다.
+최초 화면 표시 콜백과 show()의 반영 결과 반환을 구현하고 기존 show(listener)를 WARNING deprecated 처리했습니다. 기존 API의 제거와 지원 종료 버전은 후속으로 정합니다. 세 단계의 의미와 관찰 한계는 [요구사항](docs/requirements.md#최초-화면-표시와-반환-api--적용)을 따릅니다.
 
-외부 앱이 기존 `onShowSuccess`에 의존하는 상황을 가정해 단계적으로 deprecated하고 지원을 종료하는 과정도 후속 학습 범위에 포함합니다. 대체 API와 전환·종료 정책은 나중에 설계하며 현재 API는 deprecated 상태가 아닙니다. 이후 서버 전송과 중복 수신 처리, 클릭과 연결 URL을 검토합니다. `load()`·`show()` 분리만으로 화면과 독립적인 프리로드·만료·소비 정책을 완성했다고 보지 않습니다.
-
-- [프로젝트 맥락과 현재 상태](docs/project-context.md)
-- [문제와 요구사항](docs/requirements.md)
-- [의사결정·실험 기록](docs/decisions.md)
-- [광고 도메인 학습](docs/ad-domain.md)
-- [학습·실험 계획](docs/learning-plan.md)
-- [작업 지침](AGENTS.md)
+다음 구현 후보는 노출 서버 전송과 중복 수신 처리, 클릭과 연결 URL입니다. 광고 재등장과 가시 시간, View와 분리된 로드 객체는 실제 요구를 확인한 뒤 확장할 후보입니다. 현재 SDK 내부 Session은 공개하지 않았으며 화면과 독립적인 프리로드·만료·소비 정책은 미구현입니다.

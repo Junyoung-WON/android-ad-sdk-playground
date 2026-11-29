@@ -139,6 +139,13 @@
             android:text="@string/hide_banner" />
 
         <TextView
+            android:id="@+id/display_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/display_initial"
+            android:textAppearance="?attr/textAppearanceBody2" />
+
+        <TextView
             android:id="@+id/impression_status"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
