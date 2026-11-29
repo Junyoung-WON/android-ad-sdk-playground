@@ -38,6 +38,54 @@
 - 구현 의존성은 OkHttp 4.12.0·Coil 2.7.0·Coroutines 1.10.2·kotlinx.serialization JSON 1.9.0이다. 노출 판정은 아래 적용 계약을 따르며 클릭과 트래킹은 후속 범위다.
 - 개발 환경·명령은 [README](../README.md), 선택 근거와 검증 범위는 [D-004](decisions.md#d-004--초기-프로젝트-세팅)를 따른다.
 
+### 현재 객체와 API의 책임
+
+2026-11-29 PR #4 병합 코드에 대한 정적 검토로 정리했다. 아래는 현재 동작과 소유권이며 개명안이 아니다. 이름과 KDoc의 개선 후보 및 우선순위는 [D-031](decisions.md#d-031--객체와-api의-책임네이밍kdoc-검토)을 따른다.
+
+공개 API와 데이터:
+
+| 객체 또는 API | 담당하는 일과 결과 | 수명과 책임 경계 |
+| --- | --- | --- |
+| BannerAdView | 로드 세션과 이미지 반영, Android 화면 조건 관찰, 검사 예약과 리스너 호출을 연결하는 호스트 연동 지점 | 호스트가 View 수명을 정하고 destroy 호출. View가 생성한 scope, HTTP client와 Coil ImageLoader 및 내부 객체의 최종 정리를 책임짐 |
+| BannerAdRequest | 지면 ID와 광고 데이터 응답 주소를 전달하는 입력 데이터 | 생성 자체로 요청하지 않음. SDK가 fetch에서 입력을 검증하고 placementId 쿼리를 설정 |
+| BannerAdListener | 한 load 호출의 이미지 준비까지 완료한 성공 또는 로드 실패를 전달 | 비동기 로드 작업이 리스너를 참조. 교체·해제된 요청에는 성공·실패 콜백을 전달하지 않으며 광고 교체 후 계속 구독하는 View 리스너와 구분 |
+| BannerAdError와 Code | 입력, 광고 없음, 데이터 통신과 응답 검증, 이미지 준비 단계의 로드 실패 원인을 담음 | View나 자원을 소유하지 않는 데이터. 광고 반영과 화면 관찰의 오류 전체를 나타내는 공통 타입이 아님 |
+| show()와 BannerAdApplyResult | 최신 load로 로드 완료된 광고를 View에 반영하고 Applied 또는 Failed를 동기 반환 | 성공이 최초 화면 표시나 노출 판정을 보장하지 않음. 같은 광고를 다시 반영해도 Applied를 반환하며 실패 시 이전 광고를 유지 |
+| BannerAdShowError와 Code | 현재 상태에서 최신 광고를 View에 반영하지 못하는 이유를 구분 | NOT_LOADED, LOADING, LOAD_FAILED, DESTROYED. LOAD_FAILED에는 원래 BannerAdError를 포함. 기존 광고의 가시 상태를 조회하는 데이터가 아님 |
+| BannerAdInfo | 광고 응답의 adId와 해당 요청의 placementId를 전달 | Applied와 두 관찰 콜백에 사용. 이미지와 로더 참조, 실제 시청·과금 증명, 광고를 다시 표시할 수 있는 핸들을 포함하지 않음 |
+| onAdApplied와 onAdApplyFailed | 이미 반환된 결과에서 일치하는 분기만 호출한 스레드에서 동기 처리하고 같은 객체 반환 | action을 등록·보관하지 않음. 재호출하면 처리도 반복하며 action의 예외가 실패 결과로 변환되지 않음 |
+| BannerAdDisplayListener와 setDisplayListener | 이미지의 일부 가시 조건을 처음 충족한 광고로 onAdDisplayed 호출 | 한 View에서 adId별 한 번. View가 리스너를 보관해 광고 교체 후에도 유지하고 null 또는 destroy로 해제. 재등장·가시 상태 변화 구독은 제공하지 않음 |
+| BannerAdImpressionListener와 setImpressionListener | 이미지 면적 50% 이상과 연속 1초 등 프로젝트 조건을 처음 충족한 광고로 onImpression 호출 | View 등록 수명과 adId별 중복 억제 범위는 위와 같음. 총 가시 시간이나 서버 수신·집계 결과를 제공하지 않음 |
+| deprecated show(listener)와 BannerAdShowListener | 이번 호출의 View 반영 성공·실패를 호출 안에서 동기 콜백으로 전달 | 리스너를 이후 이벤트 구독자로 저장하지 않음. onShowSuccess를 onAdDisplayed로 단순 치환하면 계약이 달라짐 |
+| destroy() | 진행 로드와 화면 관찰을 끝내고 광고·리스너·소유한 기반 자원을 정리 | 반복 호출은 안전한 최종 해제. detach와 달리 복귀해 재사용하지 않음 |
+
+BannerAdView에 추가한 공개 메서드와 SDK 리스너 콜백은 메인 스레드에서 사용한다. 데이터 객체와 반환 결과 처리 확장함수까지 모두 메인 스레드 전용인 것은 아니다. load 콜백이 onLoaded를 전달할 때 광고 정보나 이미지를 호스트로 넘기지는 않으며, 로드 완료된 광고는 SDK 내부에 보관한다. 이미지 준비까지 완료한 광고 정보와 Drawable은 이후 show에서 함께 반영한다.
+
+내부 처리와 상태:
+
+| 객체 또는 메서드 | 입력과 결과, 보관 상태 | 수행하지 않는 일 |
+| --- | --- | --- |
+| BannerLoadSession<T> | prepare 작업과 최신 세대를 관리. 최신 로드 완료 광고 T를 보관하고 load 결과 전달. bindPrepared는 T를 render에 전달하거나 사용 불가 원인을 전달 | Android View 조작, 표시 중인 이전 광고 보관, scope와 기반 로더의 최종 해제 |
+| BannerLoadException | HTTP·이미지 단계의 예상한 로드 실패를 BannerAdError와 함께 세션까지 전달 | 공개 실패 콜백 자체 또는 모든 예외의 일괄 변환 |
+| BannerHttpSource.fetch | 요청 검증, HTTP Call과 응답 수명 관리, 응답 크기·상태·JSON 검증 후 BannerCreative 반환 | 이미지 다운로드·디코딩과 전달받은 OkHttpClient의 최종 종료 |
+| BannerCreative | 광고 데이터 응답에서 검증한 adId와 imageUrl 보관 | 소재 자체의 고유 ID나 디코딩된 이미지. 이름과 달리 adId는 광고 제공 건의 식별값 |
+| BannerImageLoader.prepare | 검증한 imageUrl로 Coil 요청을 실행해 Drawable 반환. 이미지 오류는 IMAGE_LOAD로 전달 | View에 이미지 반영, 가시성 측정과 전달받은 ImageLoader의 최종 종료 |
+| private PreparedBanner | BannerAdInfo와 Drawable을 함께 보관해 서로 다른 광고의 정보와 이미지가 섞이지 않게 함 | 스스로 로드·광고 표시하거나 메모리를 명시적으로 해제하는 동작 |
+| BannerDisplayTracker.observe | 현재 광고 정보와 일부 가시 조건을 받아 adId 이력을 기록하고 최초 충족 광고 정보 또는 null 반환 | Android 상태 검사, 시간 측정과 리스너 호출 |
+| BannerImpressionTracker | display로 판정할 광고 등록, observe로 조건과 연속 1초 판정, remainingMillis로 남은 시간 조회. 현재 광고·시작 시각·adId 이력 보관 | 이미지 표시, 면적 계산, 타이머 예약과 onImpression 호출. display라는 이름은 현재 역할보다 넓게 읽힐 수 있음 |
+| visibleImageFraction와 isAdObservationAllowed | Android의 View·창 정책을 검사하고 실제 이미지 사각형의 클리핑 비율 계산. 제외 시 0 반환 | 경과 시간과 adId 이력 판정, 다른 View의 임의 가림·최종 픽셀 출력 검증 |
+| bindBanner와 checkVisibility | 현재 광고와 이미지·라벨 및 판정 대상을 함께 바꾸고, 관찰 결과를 두 Tracker와 리스너에 연결 | 서버 이벤트 전송과 유효 노출·과금 결정 |
+
+소유권에서 생성·보관·해제를 구분한다:
+
+- 호스트는 BannerAdView의 사용 종료를 결정하고 destroy를 호출한다. View와 Activity를 유지하지 않는 데이터만 앱의 상태 관리 계층으로 전달할 수 있다.
+- View는 scope와 OkHttpClient 및 Coil ImageLoader를 생성하고 최종 해제한다. BannerHttpSource와 BannerImageLoader는 이를 전달받아 사용하며 독립적인 종료 책임을 갖지 않는다. Session.destroy는 자신이 시작한 job을 취소하고 보관 광고를 비우며, scope 전체의 취소는 View가 수행한다.
+- HTTP Call과 Response는 개별 요청 단위 자원이다. 코루틴 취소는 Call.cancel로 연결하고 응답은 response.use에서 닫는다. 요청 자원을 닫는 일과 공유 클라이언트의 최종 종료는 다른 책임이다.
+- 로드 완료 직후 Session.prepared가 PreparedBanner를 참조하고 show 후에는 View.displayedAd도 같은 객체를 참조할 수 있다. 소유권을 단순히 한 객체에서 다른 객체로 이전하는 구조가 아니다. 재로드 시 Session의 이전 참조를 비워도 View에 표시 중인 광고는 유지하며, 최종 destroy에서 양쪽 참조와 이미지 참조를 정리한다.
+- 두 Tracker는 광고 정보와 시간 및 adId 이력만 보관한다. View가 관찰자와 예약 작업 및 지속 등록한 두 리스너를 관리한다. Tracker.destroy는 이 View 자원을 대신 정리하지 않는다.
+
+실행 주체와 데이터 보관자는 일치하지 않을 수 있다. Session의 prepare는 전달받은 메인 scope에서 시작하고 HTTP 콜백, 명시한 JSON 파싱 dispatcher와 Coil 내부 처리로 이어진다. 로드 전체가 Default dispatcher에서 실행된다고 설명하지 않는다. 참조를 비우는 것은 Bitmap 등 메모리의 즉시 회수를 보장하지 않는다.
+
 ### 첫 배너에 적용한 계약
 
 로드와 광고 표시를 분리하는 API는 사용자가 선택했다. 아래 재요청·해제·응답 규칙은 이번 구현에서 선택한 초기 정책이며, 광고 플랫폼 공통 표준이나 사용자와 개별 합의한 정책으로 표현하지 않는다.
@@ -50,7 +98,7 @@
 | View 반영 | `show()`가 마지막 load에서 로드 완료된 광고를 반영한 뒤 Applied(adInfo)를 반환. 반영할 수 없으면 Failed(error). 기존 show(listener)는 동기 콜백 계약을 유지하며 deprecated WARNING 상태 |
 | 화면 표시와 노출 구분 | show 반환값은 View 반영 결과. 최초 화면 표시는 onAdDisplayed, 50%·연속 1초 조건은 onImpression으로 각각 관찰 |
 | 재요청 | 진행 요청을 취소하고 로드는 완료됐지만 아직 View에 반영하지 않은 광고를 버림. 표시 중인 이미지는 유지하며 가장 최근에 로드 완료된 광고를 show할 때 교체. 새 요청 실패 시에도 기존 광고 표시 유지. 이전 요청의 성공·실패 콜백은 전달하지 않음 |
-| 결과 알림 | 교체·해제되지 않은 로드 시도는 준비 성공 또는 실패를 한 번 알림. 취소 자체는 실패 콜백으로 전달하지 않음 |
+| 로드 결과 콜백 | 교체·해제되지 않은 로드 시도는 이미지 준비까지 완료하면 onLoaded, 로드 실패면 onFailed를 한 번 호출. 취소 자체는 실패 콜백으로 전달하지 않음 |
 | 해제 | `destroy()`는 최종·멱등 동작. 진행 작업 취소, 광고 이미지와 로드 완료된 광고·소유한 로더 자원 정리, 늦은 결과·콜백 차단. 이후 `load()`는 무시하고 `show()`는 Failed(DESTROYED). 기존 show(listener)도 같은 실패를 전달 |
 | 호스트 수명 | 호스트가 사용 종료 시 해제. 샘플은 `Activity.onDestroy()`에서 호출. 단순 detach·백그라운드 전환으로 해제·재로드하지 않음. 회전 시 이전 배너를 해제하고 새 화면에서 수동 로드 |
 | 요청 한도 | 각 HTTP 호출 제한 시간 5초, 광고 JSON 최대 64 KiB. 광고 데이터·이미지 호출은 순차이므로 전체 로드 5초 제한을 뜻하지 않음 |
@@ -102,7 +150,7 @@ BannerAdInfo에는 adId와 placementId만 담는다. 이미지 객체와 내부 
 
 ### 반영 결과·화면 표시·노출 판정의 의미 — 방향 합의
 
-2026-11-28 사용자와 아래 의미를 구분해 관리하기로 했다. 이번 PR은 기존 구현과 공개 계약으로 마무리하고, 화면 표시 콜백은 후속 별도 기능으로 구현한다. 용어·후속 방향의 합의이며 표시 조건이나 새 API의 상세 계약을 확정한 것은 아니다.
+2026-11-28 사용자와 아래 의미를 구분해 관리하기로 했다. 당시에는 기존 PR을 마무리하고 화면 표시 콜백을 후속 별도 기능으로 구현하는 방향만 정했다. 이후 PR #4에서 최초 화면 표시와 반환 API를 구현해 2026-11-29 병합했다. 아래 표는 현재 상태이며 상세 계약은 다음 절을 따른다.
 
 | 구분 | 의미 | 현재 구현·후속 상태 |
 | --- | --- | --- |
