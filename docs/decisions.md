@@ -372,6 +372,114 @@
 - 후속 학습(2026-11-29): 사용자가 실무에서의 개명과 기존 사용자 보호 방법을 질문했다. Kotlin과 AndroidX의 공식 호환성·deprecated 지침 및 Google Mobile Ads Legacy 이전 사례를 확인했다. 공개 API를 바꾸기 전 문서 보완으로 해결할 수 있는지, 소스·바이너리·동작 중 무엇이 달라지는지 판단해야 한다. HIDDEN은 실제 삭제와 다르고 폐기 단계와 유지 기간은 SDK의 지원 정책에 따라 정한다. 자세한 출처와 검토 방법은 학습 계획에 기록했다. 개명과 제거 정책을 확정하거나 제품 코드 및 테스트를 변경하지 않았다.
 - 진행 방향 채택과 현 브랜치 마무리(2026-11-29): 사용자는 책임과 설명을 먼저 정리하고 혼동이 남는 공개 API만 변경하며 단계적 전환을 일부 반영하는 방향에 동의했다. 구체 명칭과 제거 버전은 미정이다. 제품 코드에 미커밋 변경은 없고 PR #4는 OPEN임을 확인했다. 기존 전체 검증과 확장함수 추가 뒤 샘플 컴파일의 성공 로그를 확인했으며 코드 변경이 없어 테스트를 재실행하지 않았다. 학습 계획에 책임 표부터 API 전환과 검증까지의 순서를 기록했다. PR 본문에 확장함수와 주의사항을 추가하고 View API와 결과 처리 함수의 스레드 규칙을 구분했으며 이미지 가시 조건의 설명과 소스 링크도 현재 코드에 맞췄다. 사용자 요청으로 관련 문서를 커밋·푸시하며 다른 세션의 소개 문장 수정과 지원 자료 문서는 제외한다. 새 브랜치 생성과 개명 구현 및 병합은 수행하지 않는다.
 
+## D-031 — 객체와 API의 책임·네이밍·KDoc 검토
+
+아래 개선 후보는 KDoc을 보완하기 전의 검토 결과다. 이후 적용한 개명과 유지한 API는 D-032를 따른다.
+
+- 날짜와 상태: 2026-11-29, 사용자 요청에 따른 정적 검토 완료. PR #4의 병합 커밋 060f75a3cc6b22f433d0fbd48637ef84a202f9ab을 원격에서 확인하고 로컬 main을 fast-forward한 뒤 feat/banner-api-clarity를 생성했다. 이번에는 개명이나 공개 계약 변경을 채택·구현하지 않는다.
+- 문제와 책임: SDK 사용자가 결과 타입과 리스너 이름에서 로드, View 반영, 최초 화면 표시와 노출 판정을 구분하기 어렵다. SDK는 각 API의 단계와 결과, 콜백 시점과 보관 수명 및 자원 해제를 명확히 설명해야 한다. 호스트의 화면 정책과 서버의 최종 집계 책임을 SDK 데이터나 콜백의 보장으로 섞지 않는다.
+- 검토 방법: SDK의 공개 타입과 핵심 내부 객체, View와 샘플의 호출부 및 기존 세션 테스트를 현재 요구사항과 대조했다. 이 검토는 동작 전체에 대한 실행 검증이나 누수 측정이 아니다. 역할과 소유권은 요구사항의 현재 객체와 API 책임 절에 정리해 같은 표를 여러 문서에 복제하지 않는다.
+
+### 우선 보완할 공개 API
+
+| 대상과 근거 | 실제 역할과 혼동 가능성 | 제안과 미정 |
+| --- | --- | --- |
+| [BannerAdListener](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdListener.kt) | load에만 전달하지만 전체 광고 이벤트를 받는 리스너처럼 읽힌다. KDoc은 짧은 영어 설명이고 onFailed 설명이 없다 | KDoc에 요청별 등록, 이미지 준비 완료와 onLoaded, onFailed, 취소 시 콜백 생략, 메인 스레드와 destroy 후 무시를 명시한다. 이후에도 이름의 범위가 넓다고 판단하면 BannerAdLoadListener를 검토 |
+| [BannerAdError](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdError.kt) | 로드 오류만 표현하지만 SDK의 공통 오류처럼 읽힌다. Code별 발생 단계와 이미지 실패의 범위가 없다 | 먼저 오류 코드와 필드를 문서화한다. NO_FILL은 광고 없음, NETWORK와 TIMEOUT은 데이터 요청, IMAGE_LOAD는 이미지 다운로드·디코딩 실패임을 구분. 개명 후보는 BannerAdLoadError |
+| [BannerAdShowError](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdShowError.kt)와 [BannerAdApplyResult](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdApplyResult.kt) | ApplyResult.Failed에 ShowError가 들어가 반영과 화면 표시의 용어가 섞인다. 실제로는 최신 광고를 반영할 수 없는 상태를 구분 | NOT_LOADED, LOADING, LOAD_FAILED, DESTROYED와 loadError의 의미를 KDoc에 명시한다. ApplyResult 이름은 유지하고 오류만 BannerAdApplyError로 맞추는 방안을 우선 비교. 구 API의 인자와 새 결과 타입에 미치는 영향은 전환 설계에서 확인 |
+
+다음 설명 보완은 이름을 바꾸지 않고 진행할 수 있다:
+
+- [BannerAdRequest](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdRequest.kt): placementId와 serverUrl의 의미, fetch 단계의 검증, placementId 쿼리 설정 및 다른 쿼리 유지, 생성만으로 통신하지 않는다는 설명이 부족하다.
+- [BannerAdInfo](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdInfo.kt): adId 정의는 적절하다. placementId는 해당 요청의 지면이라는 설명과 이미지·로드 핸들이 없는 순수 데이터라는 점을 보완한다. 이 데이터만으로 새 View에 광고를 복원할 수 있다고 안내하지 않는다.
+- [BannerAdView](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdView.kt): 클래스 수준의 단계 구분은 대체로 충분하다. show의 반환 타입·오류와 연결하는 링크, 두 리스너 등록 API의 해제와 소급 정책, destroy에서 두 리스너와 기반 자원을 정리한다는 설명을 맞추면 개별 메서드만 읽을 때도 이해하기 쉽다. 타입 이름을 정리한다는 이유로 View 전체를 분리할 근거는 이번 검토에서 확인하지 않았다.
+- [BannerAdImpressionListener](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdImpressionListener.kt): 서버 집계와 구분하고 수명도 설명돼 있다. 리스너 파일만 읽어도 50%·연속 1초와 창 포커스 정책을 찾을 수 있도록 명시하거나 View 계약으로 링크한다.
+
+현재 이름과 계약을 유지할 우선 후보:
+
+- BannerAdApplyResult와 Applied·Failed는 동기 반영 결과를 표현한다. onAdApplied와 onAdApplyFailed의 KDoc도 결과 처리와 이벤트 구독, 호출 스레드와 예외 전파를 구분한다. 편의 함수 이름이 콜백처럼 보여도 이미 설명이 있으므로 같은 작업에서 다시 개명할 필요는 낮다.
+- BannerAdDisplayListener와 onAdDisplayed는 첫 화면 표시 조건 관찰, BannerAdImpressionListener와 onImpression은 면적·시간 판정이다. 서로 다른 사건이므로 합치지 않는다. DisplayListener의 최초 한 번 정책은 기존 KDoc에 있으므로 First를 붙이는 개명은 우선 보류를 권한다.
+- deprecated BannerAdShowListener와 onShowSuccess·onShowFailed는 기존 동기 결과 계약을 유지한다. 새 관찰 리스너로 단순 치환하거나 이번에 제거하지 않는다.
+
+### 내부 객체의 설명과 이름
+
+| 대상 | 검토 결과와 제안 |
+| --- | --- |
+| [BannerLoadSession](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/internal/BannerLoadSession.kt) | 상태·job·최신 세대와 로드 완료 광고를 관리한다. 현재 한 줄 KDoc으로는 역할과 소유권이 드러나지 않는다. scope는 View에서 공급하고 Session.destroy는 자신의 job만 취소한다는 점, bindPrepared는 값을 소비하지 않고 콜백 중 하나를 동기 호출한다는 점을 먼저 설명. Session 이름은 유지 권장 |
+| [BannerHttpSource와 BannerCreative](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/internal/BannerHttpSource.kt) | 클래스와 fetch의 KDoc이 없다. HTTP Call·응답 정리와 전달받은 client의 최종 종료를 구분해야 한다. BannerCreative는 소재 자체가 아니라 응답 adId와 imageUrl이므로 소재 ID로 오해할 수 있다. 우선 데이터 의미를 설명하고 필요하면 BannerAdMetadata 같은 내부 이름을 검토 |
+| [BannerImageLoader](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/internal/BannerImageLoader.kt) | Coil에 이미지 요청과 디코딩을 위임해 Drawable을 반환한다. 전달받은 ImageLoader의 소유자가 아니라는 설명과 실패·취소 경계를 보완. 이 클래스의 prepare가 이미지 반영까지 수행한다고 설명하지 않음 |
+| BannerLoadException과 private PreparedBanner | 각각 로드 실패를 내부에서 전달하는 예외와 광고 정보·Drawable의 묶음이다. 짧은 KDoc으로 목적을 설명하면 충분하며 별도 범용 계층은 불필요 |
+| [BannerImpressionTracker.display](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/internal/BannerImpressionTracker.kt) | KDoc은 판정 대상 등록임을 설명하지만 이름은 이미지를 표시하는 명령으로 읽힌다. 실제 혼동이 남는 내부 개명 후보이며 setAd 또는 setDisplayedAd를 비교할 수 있다. observe·remainingMillis·stopObserving과 destroy는 현재 동작을 설명하는 이름으로 유지 권장 |
+| [BannerDisplayTracker](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/internal/BannerDisplayTracker.kt)와 [visibleImageFraction](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/internal/BannerVisibility.kt) | Tracker의 정보 반환과 View의 콜백 호출, 조건상 제외될 때도 면적 비율 0을 반환한다는 설명이 충분하다. 이름 변경을 강제하지 않고 기존 KDoc 유지 권장 |
+
+### 소유권과 요구사항 대조의 결론
+
+처리하는 객체를 곧바로 결과 자원의 단독 소유자로 보는 설명은 부정확하다. View가 생성한 scope·client·ImageLoader의 최종 해제를 맡고, 내부 Source와 Loader는 이 의존성을 사용한다. Session과 View가 같은 PreparedBanner를 함께 참조할 수 있다. 새 load가 Session의 이전 참조를 비워도 View가 A를 참조하므로 기존 광고가 유지되는 구조다. 객체가 생성되는 위치, 참조를 보관하는 위치, 취소·정리 책임을 나눠 파악한다.
+
+공개 API의 로드·반영·최초 표시·노출 구분, 최신 B와 현재 A의 분리, 화면 검사와 Tracker 판정의 분담은 현재 요구사항과 부합하는 것으로 정적 검토했다. 모든 런타임 경로나 광고 도메인 정책의 적합성이 검증됐다는 뜻은 아니다. 요구사항에는 이전 방향 합의가 아직 미래 작업처럼 보이는 문장이 있어 병합 후 현재 상태로 바로잡고, 로드 결과를 onLoaded와 onFailed로 명시했다.
+
+- 진행 순서: 위 우선순위대로 이름을 유지한 KDoc을 먼저 보완한다. 이후에도 혼동이 남는 LoadListener·LoadError·ApplyError와 내부 display 메서드만 개명 필요성을 판단하고, 공개 타입에는 기존 API 유지와 단계적 전환안을 별도로 검토한다. 구체 이름과 삭제 버전은 아직 채택하지 않았다.
+- 수행과 한계: 이번에는 요구사항의 책임·소유권 표, 이 검토 기록과 학습 및 현재 상태를 갱신했다. SDK 코드와 KDoc, 테스트는 수정하지 않았고 테스트를 새로 실행하지 않았다. 커밋·푸시·PR 생성도 수행하지 않았다. AGENTS.md는 기존 원칙으로 충분해 유지하고 다른 세션의 docs/application-materials.md를 보존했다.
+- 문서 커밋과 KDoc 보완(2026-11-29): 사용자 요청에 따라 책임 정리표와 검토 계획의 문서 네 개를 먼저 e8af3df로 커밋했다. 이어서 기존 이름을 유지한 채 Kotlin 파일 12개의 KDoc과 관련 주석을 보완했다. 로드 리스너의 요청별 수명과 취소, 오류 코드의 발생 단계, 광고 식별 정보의 범위, 두 관찰 리스너의 판정 조건, View의 반환값·메인 스레드·해제 책임을 구분했다. Session의 보관과 전달, HTTP 응답 및 이미지 처리, 기반 로더의 소유권과 공유 참조도 설명했다. 주석을 제외한 코드가 이전 커밋과 동일함을 비교했고 :sample-app:compileDebugKotlin 실행에서 SDK 컴파일이 성공했다. 동작 변경이 없어 테스트 추가와 단위·기기 테스트 재실행은 하지 않았으며 Dokka 문서 생성과 렌더링은 검증하지 않았다. 개명과 제거 정책은 확정하지 않았고 의견이 필요한 선택은 사용자에게 확인한다. 이번 후속 KDoc과 상태 문서는 아직 커밋하지 않았으며 푸시·PR 생성도 하지 않았다. AGENTS.md는 기존 지침으로 충분해 유지했다.
+
+## D-032 — 로드 리스너의 이름과 기존 API 전환
+
+2026-11-29 사용자는 KDoc을 보완한 뒤 다음 단계로 진행하도록 요청했고, 공개 API의 개명 범위를 묻는 질문에는 로드 리스너부터 전환하는 방식을 선택했다. 오류 타입의 개명은 이번 범위에서 제외한다.
+
+### 해결하려는 문제와 선택
+
+BannerAdListener는 전체 광고 이벤트를 전달하는 리스너처럼 읽힐 수 있지만 실제로는 한 번의 로드 결과만 전달한다. 새 이름인 BannerAdLoadListener에 이 역할을 드러내고 기존 인터페이스는 유지한다. BannerAdError와 BannerAdShowError는 KDoc으로 담당 단계를 설명하며 이번에는 이름이나 타입을 바꾸지 않는다.
+
+오류까지 함께 바꾸면 BannerAdApplyResult.Failed.error의 반환 타입 등 기존에 컴파일된 코드가 사용하는 선언도 달라진다. 소스가 다시 빌드되는 것과 기존 바이너리가 실행되는 것은 별개라는 [Kotlin 호환성 지침](https://kotlinlang.org/docs/api-guidelines-backward-compatibility.html)에 따라, 첫 전환을 리스너로 제한했다. 오류 타입을 반드시 나중에 개명한다는 결정은 아니다.
+
+### 구현과 이전 방법
+
+- BannerAdLoadListener에 onLoaded와 onFailed(error: BannerAdError)를 선언한다. 로드 성공과 실패의 의미는 유지한다.
+- 기존 BannerAdListener는 새 인터페이스를 상속하고 원래 두 메서드 선언도 남긴다. 기존 인터페이스를 없애고 별칭으로 대체하지 않는다. 새 인터페이스가 deprecated 타입에 의존하지 않도록 상속 방향을 정했다.
+- BannerAdView에 새 리스너를 받는 load를 추가한다. 기존 인자 타입을 받는 load도 유지하고 새 경로로 위임한다. 같은 리스너 객체를 전달하므로 별도 작업이나 결과 변환을 만들지 않는다. 내부 Session은 새 리스너를 사용한다.
+- 기존 리스너와 기존 load에는 WARNING deprecated를 적용한다. 인터페이스에는 ReplaceWith를 제공하지만 load에는 같은 호출을 다시 제안하는 자동 치환을 넣지 않는다. 호스트는 리스너 선언을 새 타입으로 바꾸면 콜백 구현을 유지하며 이전할 수 있다.
+- 샘플 앱과 화면 관찰 테스트는 새 리스너로 이전한다. 기존 BannerIntegrationTest는 기존 load 경로를 유지하고 두 API를 번갈아 사용하는 시나리오를 추가한다. 기존 요청이 대기 중일 때 새 API로 교체하고, 새 성공 콜백 안에서 다시 기존 API로 로드해 최신 광고와 콜백의 관계를 확인한다.
+
+제거 시점이나 ERROR 및 HIDDEN 전환 버전은 정하지 않았다. 실제 SDK 버전을 배포하거나 외부 사용자가 있다고 가정하지 않는다.
+
+### 내부 이름과 설명
+
+BannerImpressionTracker.display는 이미지를 표시하지 않고 판정할 광고를 등록한다. 이 차이를 이름에서도 전달하도록 setAd로 변경하고 View와 테스트의 호출부를 맞췄다. 시간과 중복 판정의 동작은 유지한다. BannerCreative 등 다른 내부 타입은 우선 보완한 설명을 유지하며 추가로 개명하지 않는다.
+
+사용자가 단어 나열과 가운데점 사용을 줄이도록 요청해 이를 AGENTS.md의 반복 지침에 반영했다. 이번에 보완한 KDoc도 문장으로 관계를 설명하도록 다듬었다. 기존 기록 전체를 일괄 치환하지는 않는다.
+
+### 검증 범위
+
+전환 전 SDK 클래스로 Java 소비 코드를 먼저 컴파일했다. 이후 바뀐 SDK 클래스와 함께 실행해 기존 인터페이스와 새 인터페이스를 통한 호출에서 모두 기존 구현의 두 콜백이 동작하는 것을 확인했다. 검증 중 기존 구현의 class 파일을 다시 컴파일하지 않았는지도 해시로 비교했다. View와 기존 리스너의 JVM 메서드 선언 및 descriptor 19개도 유지됨을 확인했다. 이 실험 코드는 /tmp/banner-load-listener-compat에 두며 프로젝트의 배포 코드로 포함하지 않는다.
+
+이는 이전 버전으로 빌드한 외부 Android 앱을 그대로 실행한 검증은 아니다. 기기 테스트는 현재 SDK로 소스를 다시 컴파일하는 검증이며, 위 실험과 구분한다. 신규 기기 테스트의 초기 실행에서는 MockWebServer.url이 메인 스레드에서 호스트 이름을 조회했고, 이어서 localhost 주소가 Debug 앱의 HTTP 허용 범위와 맞지 않는 문제가 드러났다. 기존 localUrl 함수를 재사용해 127.0.0.1 주소를 만들도록 수정한 뒤 해당 테스트의 통과를 확인했다. SDK의 네트워크 정책을 완화하지 않았다. 수정 후 최종 실행에서 SDK 단위 테스트 35개와 API 34 기기 테스트 40개가 모두 통과했다. 두 모듈의 Lint 오류는 0개이며 SDK의 기존 버전 안내 경고 12개는 남는다. 기존 API를 사용하는 기기 테스트에서는 의도한 deprecated 컴파일 경고가 발생한다. 문서 링크와 앵커 109개 및 공백 검사를 통과했다. 문서 생성과 렌더링은 이번 검증에 포함하지 않는다. 이번 구현과 앞선 KDoc 보완은 미커밋 상태이며 푸시와 PR 생성도 하지 않았다. 다른 세션의 지원 자료 문서는 보존했다.
+
+사용자 후속 요청에 따른 마무리 검토(2026-11-29): 현재 범위인 책임 설명과 로드 리스너 전환이 구현 및 검증 기준을 충족하는지 다시 확인했다. 남아 있는 BannerAdListener 사용은 기존 API 선언과 호환성 테스트이며 샘플의 이전 누락은 없다. 앞선 검증 이후 실행 코드가 바뀌지 않아 테스트를 반복 실행하지 않았다. KDoc과 새 리스너, 기존 경로 및 테스트와 문서를 같은 구현 커밋으로 정리한다. 오류 타입 개명이나 문서 생성 도구 추가는 이 브랜치의 필수 작업으로 확대하지 않는다. 다음은 노출 이벤트 서버 전송의 계약 검토이며 새 기능 구현은 별도 브랜치에서 진행한다.
+
+## D-033 — API 변경 커밋과 노출 전송 계약 검토 착수
+
+2026-11-29 사용자가 필요한 커밋을 진행한 뒤 다음 작업을 이어가도록 요청했다. API 명확성 변경을 91e7569로 커밋했고 책임 검토 문서의 e8af3df와 구분했다. 커밋에는 코드와 테스트, README와 관련 계약 문서 및 표현 지침을 포함했다. 다른 세션의 지원 자료는 제외했다. 실제 커밋 결과와 누락을 확인했으며 원격 푸시나 PR 생성은 하지 않았다.
+
+다음 우선 작업은 노출 이벤트 서버 전송이다. 현재 코드에서 Tracker가 광고 정보를 반환한 뒤 View가 리스너를 호출하는 연결 지점을 확인했고 모의 서버에는 이벤트 수신 경로가 없음을 확인했다. 사용자는 이미 발생한 이벤트를 View 종료 후에도 제한 시간까지 전송하고 일시 실패에는 한 번 자동 재시도하도록 선택했다. 두 정책은 방향 합의 상태이며 아직 코드로 구현하지 않았다. 전송 주소와 요청 형식, 서버의 중복 판정은 요구사항에 제안으로 기록했으며 적용 계약으로 승격하지 않았다.
+
+현재 View의 destroy는 scope와 HTTP client를 정리한다. 선택한 정책을 지키려면 기존 scope에서 작업을 시작하는 것만으로는 충분하지 않다. 광고 정보와 URL을 확보한 뒤 View를 참조하지 않는 전송 작업의 수명과 해제를 정해야 한다. 호스트의 onImpression 호출 횟수와 서버의 중복 수신 처리 및 실제 집계도 구분한다.
+
+이번 후속 단계는 계약과 실험 계획의 정리다. 현재 API 브랜치를 마무리할 PR 본문 초안도 /tmp/banner-api-clarity-pr-body.md에 준비했으며 게시하지 않았다. 새 서버 기능과 SDK 전송 코드를 구현하거나 테스트하지 않았다. API 브랜치와 무관한 기능 구현을 섞지 않고 원격 PR 병합 후 별도 브랜치에서 진행한다. 질문에 대한 답변 전에는 독립적인 코드 조사를 진행했고, 이후 선택한 두 정책을 문서에 방향 합의로 반영했다. 광고 전송 URL과 구체 요청 형식, 오류 분류와 제한 시간 값은 아직 제안 또는 미정이다. AGENTS.md는 기존 지침으로 충분해 이번에는 추가로 변경하지 않았다.
+
+현재 브랜치 범위 재점검(2026-11-29): 사용자 요청으로 KDoc 문체 변경 전에 공개 API 선언과 샘플의 이전 상태, 요구사항 및 마지막 검증 보고서를 다시 대조했다. 기존 리스너의 사용처는 호환성 선언과 테스트에 한정되며 실행 코드에 미커밋 변경은 없다. API 책임 설명과 사용자가 선택한 로드 리스너의 단계적 전환에 추가 필수 구현은 발견하지 못했다. 노출 전송은 별도 기능의 합의와 제안으로 구분돼 있으며 이 브랜치의 미완료 구현으로 취급하지 않는다. 남은 후속 계약 문서를 먼저 커밋하고 KDoc 문체 변경을 별도 작업으로 진행한다. 단위 테스트 35개와 기기 테스트 40개의 성공 보고서를 확인했으며 이후 실행 코드 변경이 없어 재실행하지 않았다.
+
+## D-034 — 브랜치 범위 재점검과 KDoc 존댓말 통일
+
+2026-11-29 사용자는 현재 범위가 완료됐는지 다시 점검하고 남은 작업을 커밋한 뒤, 기존 KDoc 설명을 자연스러운 존댓말로 바꾸도록 요청했다. API 책임 설명과 로드 리스너 전환에 추가 필수 구현을 발견하지 못했으며 후속 계약 문서 네 개를 4632202로 커밋했다. 노출 전송 코드는 이 브랜치의 구현 범위에 추가하지 않았다.
+
+이후 SDK와 샘플 테스트에 작성된 Kotlin 파일 22개의 KDoc 84개를 확인해 설명 문장과 태그를 존댓말로 다듬었다. 마침표 없이 끝나는 기존 설명과 예제 줄은 유지했고 문체를 맞추기 위해 타입이나 API 이름을 바꾸지 않았다. 예제에 포함된 한국어 설명 주석도 존댓말로 바꾸되 실행 내용은 유지했다. 이 기준은 AGENTS.md에 반복 적용할 지침으로 반영했다.
+
+변경 전후 KDoc 밖의 텍스트가 정확히 같은지 비교했고, 예제의 실행 코드와 마침표 없는 기존 줄 16개도 유지됨을 확인했다. 일반 문장과 태그의 문장 종결을 다시 점검하고 부정 표현 및 명사로 끝나는 설명은 문맥에 맞게 다듬었다. SDK와 샘플 및 단위 테스트와 기기 테스트 소스를 컴파일하는 Gradle 명령이 성공했다. 동작 변경이 없어 테스트를 추가하거나 기존 단위 및 기기 테스트를 재실행하지 않았고, Dokka 문서 생성과 렌더링도 수행하지 않았다.
+
+KDoc 문체 변경과 이 후속 기록은 미커밋 상태다. 푸시와 PR 생성은 수행하지 않았으며 다른 세션의 지원 자료는 보존했다.
+
+사용자 후속 요청에 따른 원격 반영(2026-11-29): KDoc 문체 변경을 6955b71로 커밋하고 feat/banner-api-clarity를 푸시했다. main을 대상으로 [PR #5](https://github.com/Junyoung-WON/android-ad-sdk-playground/pull/5)를 생성한 뒤 본문에 존댓말 통일 내용을 짧게 추가했다. PR이 OPEN 상태이고 게시한 본문 및 원격 커밋이 로컬과 일치함을 확인했다. 병합하지 않았으며 사용자의 지원 자료는 커밋에서 제외했다. 이후 사용자가 게시 결과 문서 두 개도 커밋하고 푸시하도록 요청해 이번 문서 커밋에 포함한다. 사용자가 직접 수정한 PR의 문제 설명을 보존하고 나머지 본문에서 개명 범위와 전환 방법, 객체의 책임 및 검증 한계가 이어지도록 다듬는다. 공개 계약과 코드는 변경하지 않는다. 위 미커밋 표현은 문체 변경 직후의 상태다.
+
 ## 새 문제·실험 기록 형식
 
 아래 항목 중 실제 작업에 필요한 것만 사용한다. 근거가 없는 항목은 미검증·미정으로 남긴다.

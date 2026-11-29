@@ -1,7 +1,7 @@
 package io.github.junyoungwon.adsdk.internal
 
 import io.github.junyoungwon.adsdk.BannerAdError
-import io.github.junyoungwon.adsdk.BannerAdListener
+import io.github.junyoungwon.adsdk.BannerAdLoadListener
 import io.github.junyoungwon.adsdk.BannerAdShowError
 import io.github.junyoungwon.adsdk.BannerAdRequest
 import kotlinx.coroutines.CompletableDeferred
@@ -146,7 +146,7 @@ class BannerLoadSessionTest {
     // onLoaded 안에서 show를 호출한 뒤 destroy해도 세션 상태가 일관적인지 확인한다.
     fun 성공_콜백_안에서_show와_destroy를_호출할_수_있다() = runTest {
         val session = BannerLoadSession(this) { "image" }
-        session.load(request, object : BannerAdListener {
+        session.load(request, object : BannerAdLoadListener {
             override fun onLoaded() {
                 assertTrue(session.bind { assertEquals("image", it) })
                 session.destroy()
@@ -205,7 +205,7 @@ class BannerLoadSessionTest {
         return bound
     }
 
-    private class RecordingListener : BannerAdListener {
+    private class RecordingListener : BannerAdLoadListener {
         var loads = 0
         val failures = mutableListOf<BannerAdError>()
         override fun onLoaded() { loads++ }

@@ -25,7 +25,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 실제 View와 HTTP 응답으로 반영 결과, 최초 화면 표시, 노출 콜백의 의미와 수명을 구분한다. */
+/** 실제 View와 HTTP 응답으로 반영 결과, 최초 화면 표시, 노출 콜백의 의미와 수명을 구분합니다. */
 @RunWith(AndroidJUnit4::class)
 class BannerDisplayIntegrationTest {
     private lateinit var server: MockWebServer
@@ -210,7 +210,7 @@ class BannerDisplayIntegrationTest {
         val failed = CountDownLatch(1)
         server.enqueue(MockResponse().setResponseCode(204).setHeadersDelay(500, TimeUnit.MILLISECONDS))
         scenario.onActivity {
-            banner.load(request(), object : BannerAdListener {
+            banner.load(request(), object : BannerAdLoadListener {
                 override fun onLoaded() = fail("광고 없음 응답이어야 합니다")
                 override fun onFailed(error: BannerAdError) { failed.countDown() }
             })
@@ -249,7 +249,7 @@ class BannerDisplayIntegrationTest {
         val failed = CountDownLatch(1)
         server.enqueue(MockResponse().setResponseCode(204))
         scenario.onActivity {
-            banner.load(request(), object : BannerAdListener {
+            banner.load(request(), object : BannerAdLoadListener {
                 override fun onLoaded() = fail("광고 없음 응답이어야 합니다")
                 override fun onFailed(error: BannerAdError) { failed.countDown() }
             })
@@ -282,7 +282,7 @@ class BannerDisplayIntegrationTest {
         val loaded = CountDownLatch(1)
         var loadError: BannerAdError? = null
         scenario.onActivity {
-            banner.load(request(), object : BannerAdListener {
+            banner.load(request(), object : BannerAdLoadListener {
                 override fun onLoaded() { loaded.countDown() }
                 override fun onFailed(error: BannerAdError) { loadError = error; loaded.countDown() }
             })

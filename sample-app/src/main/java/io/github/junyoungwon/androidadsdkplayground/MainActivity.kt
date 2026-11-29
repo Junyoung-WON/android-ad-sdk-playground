@@ -16,7 +16,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.net.toUri
 import io.github.junyoungwon.adsdk.BannerAdError
-import io.github.junyoungwon.adsdk.BannerAdListener
+import io.github.junyoungwon.adsdk.BannerAdLoadListener
 import io.github.junyoungwon.adsdk.BannerAdRequest
 import io.github.junyoungwon.adsdk.BannerAdView
 import io.github.junyoungwon.adsdk.BannerAdInfo
@@ -125,7 +125,7 @@ class MainActivity : AppCompatActivity() {
                 .build()
             val requestNumber = ++loadNumber
             record("로드 시작 · 요청=$requestNumber 시나리오=$scenario 지연=${delayMs}ms")
-            banner.load(BannerAdRequest("demo-banner", url.toString()), object : BannerAdListener {
+            banner.load(BannerAdRequest("demo-banner", url.toString()), object : BannerAdLoadListener {
                 override fun onLoaded() {
                     record("로드 성공 · 요청=$requestNumber 종료된 화면=$isDestroyed")
                     status.setText(R.string.banner_ready)

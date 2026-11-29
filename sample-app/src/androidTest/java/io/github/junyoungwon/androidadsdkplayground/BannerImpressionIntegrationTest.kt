@@ -14,7 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.junyoungwon.adsdk.BannerAdError
 import io.github.junyoungwon.adsdk.BannerAdImpressionListener
 import io.github.junyoungwon.adsdk.BannerAdInfo
-import io.github.junyoungwon.adsdk.BannerAdListener
+import io.github.junyoungwon.adsdk.BannerAdLoadListener
 import io.github.junyoungwon.adsdk.BannerAdRequest
 import io.github.junyoungwon.adsdk.BannerAdShowError
 import io.github.junyoungwon.adsdk.BannerAdShowListener
@@ -34,9 +34,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 실제 BannerAdView에서 클리핑과 창 상태에 따라 onImpression 콜백이 호출되는지 확인한다.
- * 테스트마다 새 View와 로컬 HTTP 서버를 사용하며, 이미지 면적과 스크롤은 viewport로 제어한다.
- * 리스너의 onImpression 호출에서 수신한 광고 정보를 큐에 저장해 콜백의 유무와 광고 ID를 검증하며, 최종 화면 픽셀이나 다른 View의 임의 가림을 검증하지 않는다.
+ * 실제 BannerAdView에서 클리핑과 창 상태에 따라 onImpression 콜백이 호출되는지 확인합니다.
+ * 테스트마다 새 View와 로컬 HTTP 서버를 사용하며, 이미지 면적과 스크롤은 viewport로 제어합니다.
+ * 리스너의 onImpression 호출에서 수신한 광고 정보를 큐에 저장해 콜백의 유무와 광고 ID를 검증하며, 최종 화면 픽셀이나 다른 View의 임의 가림을 검증하지 않습니다.
  */
 @RunWith(AndroidJUnit4::class)
 class BannerImpressionIntegrationTest {
@@ -252,7 +252,7 @@ class BannerImpressionIntegrationTest {
         val failed = CountDownLatch(1)
         scenario.onActivity {
             show()
-            banner.load(request(), object : BannerAdListener {
+            banner.load(request(), object : BannerAdLoadListener {
                 override fun onLoaded() = fail("B는 NO_FILL이어야 합니다")
                 override fun onFailed(error: BannerAdError) {
                     assertEquals(BannerAdError.Code.NO_FILL, error.code)
@@ -328,7 +328,7 @@ class BannerImpressionIntegrationTest {
         val done = CountDownLatch(1)
         var loadError: BannerAdError? = null
         scenario.onActivity {
-            banner.load(request(), object : BannerAdListener {
+            banner.load(request(), object : BannerAdLoadListener {
                 override fun onLoaded() { done.countDown() }
                 override fun onFailed(error: BannerAdError) { loadError = error; done.countDown() }
             })
@@ -344,7 +344,7 @@ class BannerImpressionIntegrationTest {
         })
     }
 
-    /** onImpression이 호출될 때 큐에 저장한 광고 정보를 기다린다. */
+    /** onImpression이 호출될 때 큐에 저장한 광고 정보를 기다립니다. */
     private fun awaitImpressionCallback(): BannerAdInfo = impressionCallbackResults.poll(4, TimeUnit.SECONDS)
         ?: throw AssertionError("4초 안에 onImpression 콜백에서 광고 정보를 수신해야 합니다")
 

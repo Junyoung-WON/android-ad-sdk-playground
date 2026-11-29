@@ -139,7 +139,7 @@ banner.load(
         placementId = "demo-banner",
         serverUrl = "http://127.0.0.1:8080/ads"
     ),
-    object : BannerAdListener {
+    object : BannerAdLoadListener {
         override fun onLoaded() {
             showButton.isEnabled = true // 이미지 준비 완료. 아직 View에 반영하지 않음.
         }
@@ -169,6 +169,10 @@ showButton.setOnClickListener {
 - BannerAdView의 API와 콜백은 메인 스레드에서 사용합니다. 반환 결과의 onAdApplied와 onAdApplyFailed는 호출한 스레드에서 동기 실행합니다. 단순 detach·백그라운드 전환으로 자동 해제·재로드하지 않습니다. 회전으로 Activity가 재생성되면 새 배너를 수동 로드합니다.
 - 각 HTTP 호출의 제한 시간은 5초이며 전체 로드 5초 제한이 아닙니다. SDK의 자동 `load()` 재호출·광고 캐시는 없습니다. OkHttp의 기본 연결 복구는 허용하므로, 끊긴 연결 등에서 GET이 재시도될 수 있습니다.
 - 응답 형식·오류 분류는 [현재 계약](docs/requirements.md#첫-배너에-적용한-계약), 전체 연동 예시는 [MainActivity](sample-app/src/main/java/io/github/junyoungwon/androidadsdkplayground/MainActivity.kt)를 참고합니다.
+
+로드 결과는 `BannerAdLoadListener`로 받습니다. 기존 `BannerAdListener`와 이를 받는 `load`도 동작을 유지하며 WARNING deprecated 상태로 남겼습니다. 기존 리스너는 새 인터페이스를 상속하고, 기존 load는 새 load를 호출합니다. 별도 작업이나 콜백을 추가하지 않습니다.
+
+이전할 때는 `object : BannerAdListener`를 `object : BannerAdLoadListener`로 바꾸고, 리스너를 변수나 클래스에 선언했다면 그 타입도 바꿉니다. `onLoaded()`와 `onFailed(error: BannerAdError)`의 구현은 그대로 사용할 수 있습니다. 오류 타입과 콜백 시점은 이번에 변경하지 않았으며 기존 API의 제거 버전도 정하지 않았습니다.
 
 기존 `show(BannerAdShowListener)`와 `BannerAdShowListener`는 WARNING deprecated 상태로 유지합니다. 기존 코드는 호출 안에서 onShowSuccess 또는 onShowFailed를 전달받으며 의미와 동작은 바뀌지 않습니다. 새 코드는 show()의 반환값을 확인하고, 최초 화면 표시를 구독하려면 setDisplayListener를 등록합니다. onShowSuccess를 onAdDisplayed로 단순 치환하면 동기 반영 결과를 비동기 관찰 이벤트로 바꾸게 되므로 같은 이전 방식이 아닙니다.
 
