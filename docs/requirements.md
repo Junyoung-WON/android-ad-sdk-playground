@@ -40,7 +40,7 @@
 
 ### 현재 객체와 API의 책임
 
-2026-11-29 PR #4 병합 코드에 대한 정적 검토로 정리했다. 아래는 현재 동작과 소유권이며 개명안이 아니다. 이름과 KDoc의 개선 후보 및 우선순위는 [D-031](decisions.md#d-031--객체와-api의-책임네이밍kdoc-검토)을 따른다.
+아래는 현재 구현의 동작과 소유권이며 개명안이 아니다. PR #4 병합 코드의 최초 검토는 [D-031](decisions.md#d-031--객체와-api의-책임네이밍kdoc-검토)에 기록했다. 이후 로드 리스너의 전환과 내부 메서드의 개명을 반영해 갱신했으며 선택 이유는 [D-032](decisions.md#d-032--로드-리스너의-이름과-기존-api-전환)을 따른다.
 
 공개 API와 데이터:
 
@@ -48,7 +48,7 @@
 | --- | --- | --- |
 | BannerAdView | 로드 세션과 이미지 반영, Android 화면 조건 관찰, 검사 예약과 리스너 호출을 연결하는 호스트 연동 지점 | 호스트가 View 수명을 정하고 destroy 호출. View가 생성한 scope, HTTP client와 Coil ImageLoader 및 내부 객체의 최종 정리를 책임짐 |
 | BannerAdRequest | 지면 ID와 광고 데이터 응답 주소를 전달하는 입력 데이터 | 생성 자체로 요청하지 않음. SDK가 fetch에서 입력을 검증하고 placementId 쿼리를 설정 |
-| BannerAdListener | 한 load 호출의 이미지 준비까지 완료한 성공 또는 로드 실패를 전달 | 비동기 로드 작업이 리스너를 참조. 교체·해제된 요청에는 성공·실패 콜백을 전달하지 않으며 광고 교체 후 계속 구독하는 View 리스너와 구분 |
+| BannerAdLoadListener | 한 load 호출의 이미지 준비까지 완료한 성공 또는 로드 실패를 전달 | 비동기 로드 작업이 리스너를 참조. 교체·해제된 요청에는 성공·실패 콜백을 전달하지 않으며 광고 교체 후 계속 구독하는 View 리스너와 구분. 기존 BannerAdListener도 이 인터페이스를 상속하며 WARNING deprecated 상태로 유지 |
 | BannerAdError와 Code | 입력, 광고 없음, 데이터 통신과 응답 검증, 이미지 준비 단계의 로드 실패 원인을 담음 | View나 자원을 소유하지 않는 데이터. 광고 반영과 화면 관찰의 오류 전체를 나타내는 공통 타입이 아님 |
 | show()와 BannerAdApplyResult | 최신 load로 로드 완료된 광고를 View에 반영하고 Applied 또는 Failed를 동기 반환 | 성공이 최초 화면 표시나 노출 판정을 보장하지 않음. 같은 광고를 다시 반영해도 Applied를 반환하며 실패 시 이전 광고를 유지 |
 | BannerAdShowError와 Code | 현재 상태에서 최신 광고를 View에 반영하지 못하는 이유를 구분 | NOT_LOADED, LOADING, LOAD_FAILED, DESTROYED. LOAD_FAILED에는 원래 BannerAdError를 포함. 기존 광고의 가시 상태를 조회하는 데이터가 아님 |
@@ -72,7 +72,7 @@ BannerAdView에 추가한 공개 메서드와 SDK 리스너 콜백은 메인 스
 | BannerImageLoader.prepare | 검증한 imageUrl로 Coil 요청을 실행해 Drawable 반환. 이미지 오류는 IMAGE_LOAD로 전달 | View에 이미지 반영, 가시성 측정과 전달받은 ImageLoader의 최종 종료 |
 | private PreparedBanner | BannerAdInfo와 Drawable을 함께 보관해 서로 다른 광고의 정보와 이미지가 섞이지 않게 함 | 스스로 로드·광고 표시하거나 메모리를 명시적으로 해제하는 동작 |
 | BannerDisplayTracker.observe | 현재 광고 정보와 일부 가시 조건을 받아 adId 이력을 기록하고 최초 충족 광고 정보 또는 null 반환 | Android 상태 검사, 시간 측정과 리스너 호출 |
-| BannerImpressionTracker | display로 판정할 광고 등록, observe로 조건과 연속 1초 판정, remainingMillis로 남은 시간 조회. 현재 광고·시작 시각·adId 이력 보관 | 이미지 표시, 면적 계산, 타이머 예약과 onImpression 호출. display라는 이름은 현재 역할보다 넓게 읽힐 수 있음 |
+| BannerImpressionTracker | setAd로 판정할 광고 등록, observe로 조건과 연속 1초 판정, remainingMillis로 남은 시간 조회. 현재 광고·시작 시각·adId 이력 보관 | 이미지 표시, 면적 계산, 타이머 예약과 onImpression 호출. setAd는 판정할 광고 정보를 등록하는 동작 |
 | visibleImageFraction와 isAdObservationAllowed | Android의 View·창 정책을 검사하고 실제 이미지 사각형의 클리핑 비율 계산. 제외 시 0 반환 | 경과 시간과 adId 이력 판정, 다른 View의 임의 가림·최종 픽셀 출력 검증 |
 | bindBanner와 checkVisibility | 현재 광고와 이미지·라벨 및 판정 대상을 함께 바꾸고, 관찰 결과를 두 Tracker와 리스너에 연결 | 서버 이벤트 전송과 유효 노출·과금 결정 |
 
@@ -92,7 +92,7 @@ BannerAdView에 추가한 공개 메서드와 SDK 리스너 콜백은 메인 스
 
 | 항목 | 현재 동작 |
 | --- | --- |
-| 공개 API | `BannerAdView.load(BannerAdRequest, BannerAdListener)`, `show(): BannerAdApplyResult`, `setDisplayListener(BannerAdDisplayListener?)`, `setImpressionListener(BannerAdImpressionListener?)`, `destroy()` |
+| 공개 API | `BannerAdView.load(BannerAdRequest, BannerAdLoadListener)`, `show(): BannerAdApplyResult`, `setDisplayListener(BannerAdDisplayListener?)`, `setImpressionListener(BannerAdImpressionListener?)`, `destroy()` |
 | 스레드 | BannerAdView의 공개 메서드는 메인 스레드에서 호출. 다른 스레드 호출은 `IllegalStateException`. View의 콜백도 메인 스레드에서 전달. 반환 결과 처리 확장함수는 호출한 스레드에서 동기 실행 |
 | 로드 완료 | 광고 데이터 검증과 이미지 다운로드·디코딩이 끝난 뒤 `onLoaded()`. 이때 이미지와 광고 라벨은 아직 View에 반영하지 않음 |
 | View 반영 | `show()`가 마지막 load에서 로드 완료된 광고를 반영한 뒤 Applied(adInfo)를 반환. 반영할 수 없으면 Failed(error). 기존 show(listener)는 동기 콜백 계약을 유지하며 deprecated WARNING 상태 |
@@ -124,6 +124,21 @@ GET /ads?placementId=demo-banner&scenario=normal
 - `normal`, `no-fill`, `http-error`, `invalid-response`, `image-failure`, `slow` 시나리오를 샘플에서 선택한다. 실행 절차는 [README](../README.md)를 따른다.
 - 회전 실험용 샘플 UI는 `delayMs`로 광고 데이터 응답을 0~4000ms 지연시킨다. 미입력 시 0이며 범위를 벗어나거나 정수가 아니면 서버가 400을 반환한다. `slow`는 시간 초과 전용 8초 지연을 유지한다. 이 제어는 SDK의 지연·제한 시간 계약을 바꾸지 않는다.
 
+### 로드 리스너의 단계적 전환 — 적용
+
+한 번의 로드 결과만 전달한다는 역할을 이름에 드러내기 위해 BannerAdLoadListener를 추가했다. 기존 BannerAdListener는 새 인터페이스를 상속하고 기존 onLoaded와 onFailed 선언을 유지한다. 기존 타입을 받는 load도 삭제하지 않고 새 타입을 받는 load로 위임한다. 따라서 두 경로가 별도 세션을 만들거나 같은 결과를 두 번 전달하지 않는다.
+
+| 항목 | 현재 계약 |
+| --- | --- |
+| 새 연동 | load(request, BannerAdLoadListener)로 요청별 결과를 받음 |
+| 기존 연동 | BannerAdListener와 이를 받는 load의 선언을 유지하고 WARNING deprecated로 안내 |
+| 이전 방법 | 리스너 선언을 BannerAdLoadListener로 변경. 콜백의 이름과 BannerAdError 인자는 유지 |
+| 자동 치환 | 인터페이스의 ReplaceWith만 제공. 기존 load의 인자를 바꾸는 자동 치환은 제공하지 않음 |
+| 동작 | 이미지 준비까지 완료해야 성공하며 교체와 해제로 취소한 요청의 늦은 결과는 차단. SDK는 메인 스레드에서 콜백 호출 |
+| 유지 범위 | 기존 리스너 메서드와 기존 load의 JVM 인자 타입을 유지. 삭제와 ERROR 또는 HIDDEN 전환 버전은 미정 |
+
+BannerAdError와 BannerAdShowError의 이름 및 BannerAdApplyResult.Failed.error의 타입은 변경하지 않는다. 이 오류 타입의 전환은 별도 호환성 검토 대상으로 남긴다.
+
 ### 재로드 중 기존 광고 유지와 광고 표시 결과 — 적용
 
 사용자는 가장 최근에 로드 완료된 광고를 반영해야 반영 성공으로 판단하는 방식을 선택했다. 초기에는 Boolean 대신 결과 콜백을 도입했으며, 2026-11-29에는 이를 동기 반환 결과로 제공하고 최초 화면 표시 이벤트를 분리했다. 광고 표시 상태 조회는 후속 기능으로 보류한다. 이전의 즉시 이미지 제거 정책과 반환 방식은 [D-010](decisions.md#d-010--재로드-중-기존-광고-유지의-검증-기준) 이후 [D-011](decisions.md#d-011--기존-광고-표시-유지와-광고-표시-결과-콜백)로 대체한다.
@@ -142,7 +157,7 @@ GET /ads?placementId=demo-banner&scenario=normal
 
 deprecated된 기존 광고 표시 리스너는 show(listener)에 전달하는 BannerAdShowListener이며, 이번 호출에서 광고 이미지를 View에 반영한 성공 또는 실패를 알린다. 실제 노출 조건 충족이나 노출 집계 결과를 알리는 리스너가 아니다.
 
-SDK는 이 리스너를 이번 show 호출의 함수 인자로 사용하고, show가 반환되기 전에 콜백을 한 번 호출한다. BannerAdView나 BannerLoadSession의 멤버 변수에 리스너를 저장해 다음 호출이나 이후 이벤트에 사용하지 않는다. 따라서 다음 show에도 리스너를 전달해야 한다. 호스트가 같은 리스너 객체를 다시 전달하는 것은 가능하다. '저장하지 않는다'는 객체의 즉시 메모리 삭제를 뜻하지 않으며, 호스트가 별도로 참조하고 있다면 그 객체는 계속 존재할 수 있다. 비동기 load가 완료를 기다리는 동안 BannerAdListener를 참조할 수 있는 것과도 구분한다.
+SDK는 이 리스너를 이번 show 호출의 함수 인자로 사용하고, show가 반환되기 전에 콜백을 한 번 호출한다. BannerAdView나 BannerLoadSession의 멤버 변수에 리스너를 저장해 다음 호출이나 이후 이벤트에 사용하지 않는다. 따라서 다음 show에도 리스너를 전달해야 한다. 호스트가 같은 리스너 객체를 다시 전달하는 것은 가능하다. '저장하지 않는다'는 객체의 즉시 메모리 삭제를 뜻하지 않으며, 호스트가 별도로 참조하고 있다면 그 객체는 계속 존재할 수 있다. 비동기 load가 완료를 기다리는 동안 BannerAdLoadListener를 참조할 수 있는 것과도 구분한다. 기존 BannerAdListener도 같은 로드 계약을 따른다.
 
 오류는 광고 표시 시점의 상태를 구분한다. LOAD_FAILED의 loadError에는 NO_FILL, TIMEOUT, IMAGE_LOAD 등 원래 로드 실패 원인을 담는다. 광고 표시 실패 콜백은 로드 실패 콜백을 대체하거나 기존 A가 사라졌음을 뜻하지 않는다. main 스레드 위반은 기존처럼 IllegalStateException이며 콜백 오류로 바꾸지 않는다. 호스트 콜백이 던진 예외를 다른 실패 콜백으로 다시 전달하지 않는다.
 

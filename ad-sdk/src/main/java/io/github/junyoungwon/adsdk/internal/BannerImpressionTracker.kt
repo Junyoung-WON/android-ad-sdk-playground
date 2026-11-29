@@ -7,7 +7,7 @@ import io.github.junyoungwon.adsdk.BannerAdInfo
  * adId별로 노출 조건을 최초 충족했을 때만 광고 정보를 반환하도록 판정 이력을 보관한다.
  * adId는 서버가 광고 응답마다 발급하는 고유 식별값이며, 같은 소재라도 새로 제공한 광고는 다른 값을 갖는다.
  *
- * BannerAdView가 광고를 이미지에 반영하면 [display]로 광고 정보를 전달한다.
+ * BannerAdView가 광고를 이미지에 반영하면 [setAd]로 광고 정보를 전달한다.
  * 이후 View가 가시 면적과 창 상태를 확인해 [observe]에 조건 충족 여부를 전달한다.
  * 이 클래스가 새 노출에 해당하는 광고 정보를 반환하면, View가 등록된 노출 리스너를 호출한다.
  * 이미지 반영과 가시성 검사, 다음 검사 예약과 리스너 호출은 BannerAdView의 역할이다.
@@ -39,7 +39,7 @@ internal class BannerImpressionTracker(private val nowMillis: () -> Long) {
      *
      * @param adInfo View에 반영한 광고 정보. 서버가 발급한 adId로 광고 교체와 중복 여부를 판단한다.
      */
-    fun display(adInfo: BannerAdInfo) {
+    fun setAd(adInfo: BannerAdInfo) {
         if (destroyed) return
         if (displayed?.adId != adInfo.adId) eligibleSince = null
         displayed = adInfo
@@ -101,7 +101,7 @@ internal class BannerImpressionTracker(private val nowMillis: () -> Long) {
 
     /**
      * 이 인스턴스의 사용을 끝내고 광고 정보, 연속 시간, adId 이력을 정리한다.
-     * 이후 [display]는 무시하고 [observe]는 항상 null을 반환하므로 다시 사용할 수 없다.
+     * 이후 [setAd]는 무시하고 [observe]는 항상 null을 반환하므로 다시 사용할 수 없다.
      * 반복 호출은 안전하다. View의 관찰자와 예약 작업, 리스너 참조는 View에서 별도로 정리한다.
      */
     fun destroy() {

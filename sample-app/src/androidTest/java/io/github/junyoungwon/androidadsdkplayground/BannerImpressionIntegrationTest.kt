@@ -14,7 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.junyoungwon.adsdk.BannerAdError
 import io.github.junyoungwon.adsdk.BannerAdImpressionListener
 import io.github.junyoungwon.adsdk.BannerAdInfo
-import io.github.junyoungwon.adsdk.BannerAdListener
+import io.github.junyoungwon.adsdk.BannerAdLoadListener
 import io.github.junyoungwon.adsdk.BannerAdRequest
 import io.github.junyoungwon.adsdk.BannerAdShowError
 import io.github.junyoungwon.adsdk.BannerAdShowListener
@@ -252,7 +252,7 @@ class BannerImpressionIntegrationTest {
         val failed = CountDownLatch(1)
         scenario.onActivity {
             show()
-            banner.load(request(), object : BannerAdListener {
+            banner.load(request(), object : BannerAdLoadListener {
                 override fun onLoaded() = fail("B는 NO_FILL이어야 합니다")
                 override fun onFailed(error: BannerAdError) {
                     assertEquals(BannerAdError.Code.NO_FILL, error.code)
@@ -328,7 +328,7 @@ class BannerImpressionIntegrationTest {
         val done = CountDownLatch(1)
         var loadError: BannerAdError? = null
         scenario.onActivity {
-            banner.load(request(), object : BannerAdListener {
+            banner.load(request(), object : BannerAdLoadListener {
                 override fun onLoaded() { done.countDown() }
                 override fun onFailed(error: BannerAdError) { loadError = error; done.countDown() }
             })

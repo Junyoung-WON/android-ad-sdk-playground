@@ -45,11 +45,15 @@ import okhttp3.OkHttpClient
  * 총 가시 시간 집계와 서버 전송, 과금은 제공하지 않는다.
  *
  * 로드 상태와 시간 판정은 내부 객체에 위임하며, 이 View가 이미지 반영과 화면 상태 관찰,
- * 검사 예약과 콜백 순서를 연결한다. 모든 공개 메서드와 콜백은 메인 스레드에서 사용한다.
+ * 검사 예약과 콜백 순서를 연결한다. 이 클래스가 제공하는 SDK 메서드와 리스너 콜백은 메인 스레드에서 사용한다.
+ * 메서드를 다른 스레드에서 호출하면 IllegalStateException을 던진다.
+ * 반환 결과의 [onAdApplied]와 [onAdApplyFailed]는 View 메서드가 아니며 호출한 스레드에서 동기 실행한다.
  *
  * 호스트는 사용 종료 시 [destroy]를 호출한다. 예를 들어 Activity.onDestroy에서 해제한다.
  * 단순 detach나 백그라운드 전환은 최종 해제와 다르며 자동 재로드하지 않는다.
- * 관찰이 중단되면 연속 시간은 초기화하지만 광고와 기존 노출 이력은 유지한다.
+ * 관찰이 중단되면 연속 시간은 초기화하지만 광고를 유지하고, 최초 화면 표시 이력과 노출 판정 이력도 유지한다.
+ * 이 View가 생성한 scope, HTTP client와 Coil ImageLoader의 최종 정리도 destroy에서 수행한다.
+ * 내부 Source와 Loader는 이 자원을 전달받아 사용하며, 로드 세션과 View가 같은 광고 객체를 함께 참조할 수 있다.
  */
 public class BannerAdView @JvmOverloads constructor(
     context: Context,
@@ -124,7 +128,11 @@ public class BannerAdView @JvmOverloads constructor(
      * 소급하지 않으며, 등록 교체로 같은 adId의 onImpression 콜백을 다시 호출하지 않는다.
      * [destroy] 이후 등록은 무시한다.
      *
+     * 판정 조건과 측정 범위는 [BannerAdImpressionListener]를 따른다.
+     * 이 등록은 로드 결과를 받을 [BannerAdLoadListener]와 독립적이다.
+     *
      * @param listener 메인 스레드에서 호출할 노출 리스너. null이면 SDK가 보관한 참조를 해제한다.
+     * @throws IllegalStateException 메인 스레드가 아닌 곳에서 호출한 경우.
      */
     @MainThread
     public fun setImpressionListener(listener: BannerAdImpressionListener?) {
@@ -134,9 +142,15 @@ public class BannerAdView @JvmOverloads constructor(
     }
 
     /**
-     * 최초 화면 표시 이벤트의 리스너를 등록하거나 교체한다. null이면 등록을 해제한다.
-     * 광고 교체 후에도 등록을 유지하며, 리스너 없이 이미 판정한 이벤트는 소급하지 않는다.
-     * 같은 adId의 숨김 후 복귀나 반복 show로 추가 호출하지 않는다. destroy 이후 등록은 무시한다.
+     * [BannerAdDisplayListener]를 이 View에 등록하거나 교체한다. load/show 전에 한 번 등록해 사용할 수 있다.
+     * 이미지 일부가 보이는 최초 화면 표시 조건을 충족하면 메인 스레드에서 onAdDisplayed를 호출한다.
+     * View 반영 성공이나 [setImpressionListener]가 면적과 시간으로 판정하는 노출과는 별도 이벤트다.
+     *
+     * 광고 교체 후에도 등록을 유지한다. 리스너 없이 이미 판정한 이벤트는 소급하지 않으며,
+     * 같은 adId의 숨김 후 복귀나 반복 show로 추가 호출하지 않는다. [destroy] 이후 등록은 무시한다.
+     *
+     * @param listener 최초 화면 표시 이벤트를 받을 리스너. null이면 SDK가 보관한 참조를 해제한다.
+     * @throws IllegalStateException 메인 스레드가 아닌 곳에서 호출한 경우.
      */
     @MainThread
     public fun setDisplayListener(listener: BannerAdDisplayListener?) {
@@ -149,8 +163,13 @@ public class BannerAdView @JvmOverloads constructor(
      * 최신 로드 완료 광고의 이미지와 정보를 View에 반영하고 결과를 동기적으로 반환한다.
      * 반영 실패 시 기존 광고는 유지한다. 미부착이나 숨김 상태의 반영도 가능하다.
      * 반환값은 화면 표시나 노출 조건 충족을 보장하지 않는다.
-     * 최초 화면 표시는 setDisplayListener, 노출 조건 충족은 setImpressionListener로 구독한다.
-     * 반복 호출로 같은 adId의 화면 표시 및 노출 이력을 초기화하지 않는다.
+     * 최초 화면 표시는 [setDisplayListener], 노출 조건 충족은 [setImpressionListener]로 구독한다.
+     * 새 load 없이 반복 호출하면 같은 광고로 Applied를 다시 반환하지만,
+     * 같은 adId의 화면 표시 및 노출 이력을 초기화하지 않는다. 새 로드나 다운로드를 시작하지 않는다.
+     *
+     * @return 반영에 성공하면 [BannerAdApplyResult.Applied]. 최신 광고를 반영할 수 없으면
+     * [BannerAdApplyResult.Failed]에 [BannerAdShowError.Code]로 구분한 원인을 담는다.
+     * @throws IllegalStateException 메인 스레드가 아닌 곳에서 호출한 경우. Failed 결과로 변환하지 않는다.
      */
     @MainThread
     public fun show(): BannerAdApplyResult = runShowOperation { applyLatestBanner() }
@@ -162,15 +181,33 @@ public class BannerAdView @JvmOverloads constructor(
      * 새 호출은 이전 작업을 취소하고 이전에 로드 완료된 광고를 무효화한다.
      * 이미 View에 반영된 광고와 그 노출 관찰은 유지하며, 새 로드가 실패해도 제거하지 않는다.
      * 교체나 해제로 취소된 요청의 늦은 결과 콜백은 전달하지 않는다. [destroy] 이후 호출은 무시한다.
+     * 입력 검증 실패와 이미지 준비 실패를 포함한 원인은 [BannerAdLoadListener.onFailed]로 전달한다.
+     * 로드 작업이 완료를 기다리는 동안 리스너를 참조할 수 있지만, View의 지속적인 이벤트 리스너로 등록하지는 않는다.
      *
      * @param request 광고 지면과 서버 주소를 담은 요청.
      * @param listener 이번 요청의 로드 성공 또는 실패를 메인 스레드에서 전달받을 리스너.
+     * @throws IllegalStateException 메인 스레드가 아닌 곳에서 호출한 경우.
      */
     @MainThread
-    public fun load(request: BannerAdRequest, listener: BannerAdListener) {
+    public fun load(request: BannerAdRequest, listener: BannerAdLoadListener) {
         requireMainThread()
         if (destroyed) return
         session.load(request, listener)
+    }
+
+    /**
+     * 기존 [BannerAdListener]를 받는 로드 경로다. 새 코드에서는 [BannerAdLoadListener]를 사용한다.
+     * 리스너를 새 타입으로 전달해 같은 로드 구현을 호출하며, 결과를 변환하거나 콜백을 추가하지 않는다.
+     * 요청 교체와 해제, 메인 스레드 검사도 새 load와 같은 계약을 따른다.
+     */
+    @Deprecated(
+        message = "BannerAdLoadListener를 받는 load를 사용하세요. 리스너 선언을 새 타입으로 이전할 수 있습니다.",
+        level = DeprecationLevel.WARNING
+    )
+    @Suppress("DEPRECATION")
+    @MainThread
+    public fun load(request: BannerAdRequest, listener: BannerAdListener) {
+        load(request, listener as BannerAdLoadListener)
     }
 
     /**
@@ -181,8 +218,11 @@ public class BannerAdView @JvmOverloads constructor(
      * 성공은 이미지와 광고 라벨을 View에 설정했다는 의미다. 미부착 상태에서도 성공할 수 있으며,
      * 노출 조건 충족 여부는 별도로 관찰한다. 같은 광고의 반복 show는 노출 시간을 초기화하거나
      * 이미 판정한 adId의 onImpression 콜백을 다시 호출하지 않는다.
+     * View 반영 결과는 인자 없는 show의 [BannerAdApplyResult]로 이전할 수 있다.
+     * onShowSuccess를 onAdDisplayed로 단순 교체하면 동기 반영 결과를 이후의 관찰 이벤트로 바꾸므로 같은 동작이 아니다.
      *
      * @param listener 이번 호출의 광고 표시 결과를 받을 리스너. SDK는 이후 이벤트를 위해 보관하지 않는다.
+     * @throws IllegalStateException 메인 스레드가 아닌 곳에서 호출한 경우.
      */
     @Deprecated(
         "View 반영 결과는 show()의 반환값으로 확인하고 최초 화면 표시는 setDisplayListener로 구독하세요.",
@@ -227,9 +267,13 @@ public class BannerAdView @JvmOverloads constructor(
 
     /**
      * 이 View의 사용을 최종 종료한다. 반복 호출은 안전하며 해제한 View는 재사용할 수 없다.
-     * 로드 작업과 노출 관찰, 예약 검사를 중단하고 광고와 노출 리스너 참조, 소유한 로더 자원을 정리한다.
-     * 이후 load와 리스너 등록은 무시하며 show는 DESTROYED를 전달한다.
+     * 로드 작업과 화면 관찰, 예약 검사를 중단한다. Session과 View의 광고 참조, 이미지와 광고 라벨,
+     * 최초 화면 표시 이력과 노출 판정 이력을 비우고 두 리스너의 참조를 정리한다.
+     * 소유한 scope를 취소하고 Coil ImageLoader를 종료한다. HTTP client의 연결 풀을 정리하고 실행기를 종료한다.
+     * 이후 load와 리스너 등록은 무시하며 show는 [BannerAdShowError.Code.DESTROYED]를 전달한다.
      * 참조 정리는 Bitmap 등의 메모리가 즉시 회수된다는 보장은 아니다.
+     *
+     * @throws IllegalStateException 메인 스레드가 아닌 곳에서 호출한 경우.
      */
     @MainThread
     public fun destroy() {
@@ -253,7 +297,7 @@ public class BannerAdView @JvmOverloads constructor(
     /** 현재 광고 정보와 이미지, Tracker의 판정 대상을 함께 바꾼다. 외부 콜백은 호출하지 않는다. */
     private fun bindBanner(prepared: PreparedBanner) {
         displayedAd = prepared
-        impressions.display(prepared.info)
+        impressions.setAd(prepared.info)
         image.setImageDrawable(prepared.drawable)
         badge.visibility = View.VISIBLE
     }
@@ -356,5 +400,9 @@ public class BannerAdView @JvmOverloads constructor(
         observedTree = null
     }
 
+    /**
+     * 같은 광고의 식별 정보와 이미지가 함께 반영되도록 보관하는 묶음이다.
+     * 로드 완료 후 Session과 View가 함께 참조할 수 있으며 스스로 이미지 자원을 해제하지 않는다.
+     */
     private data class PreparedBanner(val info: BannerAdInfo, val drawable: Drawable)
 }

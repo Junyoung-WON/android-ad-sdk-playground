@@ -11,6 +11,10 @@ package io.github.junyoungwon.adsdk
  * 최종 픽셀 출력, 다른 View의 임의 가림, 실제 시청이나 서버 집계는 보장하지 않는다.
  */
 public fun interface BannerAdDisplayListener {
-    /** 최초 화면 표시 조건을 충족한 광고 정보. onImpression의 50%와 연속 1초 조건 충족을 뜻하지 않는다. */
+    /**
+     * 이 View에서 해당 adId의 광고가 최초 화면 표시 조건을 충족했을 때 호출한다.
+     *
+     * @param adInfo 조건을 충족한 광고 정보. onImpression의 50%와 연속 1초 조건 충족을 뜻하지 않는다.
+     */
     public fun onAdDisplayed(adInfo: BannerAdInfo)
 }

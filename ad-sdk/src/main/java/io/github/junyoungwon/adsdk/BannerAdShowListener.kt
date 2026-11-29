@@ -3,7 +3,10 @@ package io.github.junyoungwon.adsdk
 /**
  * 이번 show 호출의 광고 표시 성공 또는 실패를 메인 스레드에서 전달받는다.
  * 콜백은 show가 반환되기 전에 한 번 호출된다. SDK는 이 리스너를 멤버 변수에 저장하거나
- * 이후의 광고 표시·노출 이벤트 구독자로 등록하지 않는다. 다음 show 호출에도 리스너를 전달해야 한다.
+ * 이후의 화면 표시나 노출 이벤트 구독자로 등록하지 않는다. 다음 show 호출에도 리스너를 전달해야 한다.
+ *
+ * 새 코드에서는 [BannerAdApplyResult]로 반영 결과를 처리한다. [BannerAdDisplayListener]는
+ * 이후의 최초 화면 표시 조건을 관찰하므로 onShowSuccess와 시점과 의미가 같은 대체 콜백이 아니다.
  */
 @Deprecated("View 반영 결과는 BannerAdView.show()의 반환값으로 확인하고 최초 화면 표시는 setDisplayListener로 구독하세요.")
 public interface BannerAdShowListener {

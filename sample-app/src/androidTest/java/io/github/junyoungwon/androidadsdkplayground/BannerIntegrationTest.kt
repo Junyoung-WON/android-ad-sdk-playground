@@ -12,6 +12,8 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.junyoungwon.adsdk.BannerAdError
+import io.github.junyoungwon.adsdk.BannerAdApplyResult
+import io.github.junyoungwon.adsdk.BannerAdLoadListener
 import io.github.junyoungwon.adsdk.BannerAdListener
 import io.github.junyoungwon.adsdk.BannerAdRequest
 import io.github.junyoungwon.adsdk.BannerAdView
@@ -36,7 +38,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 로컬 HTTP·실제 Android 이미지 디코딩·샘플 호스트 안의 SDK View를 연결해 검증한다. */
+/**
+ * 로컬 HTTP 서버에서 받은 광고를 Android에서 디코딩하고 실제 SDK View에 반영해 검증한다.
+ * 기존 load와 show의 연동 경로를 유지해 deprecated API의 호환성도 확인한다.
+ */
 @RunWith(AndroidJUnit4::class)
 class BannerIntegrationTest {
     private lateinit var server: MockWebServer
@@ -78,6 +83,76 @@ class BannerIntegrationTest {
         assertEquals(1, listener.loads.get())
         assertEquals("demo-banner", server.takeRequest(2, TimeUnit.SECONDS)!!.requestUrl!!.queryParameter("placementId"))
         assertEquals("/banner.png", server.takeRequest(2, TimeUnit.SECONDS)!!.path)
+    }
+
+    @Test
+    fun 기존_로드를_새_리스너로_교체하고_성공_콜백에서_기존_로드를_다시_호출해도_최신_광고만_반영한다() {
+        val firstRequestEntered = CountDownLatch(1)
+        val releaseFirstResponse = CountDownLatch(1)
+        val imageBytes = pngBytes()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.requestUrl!!.encodedPath == "/banner.png") {
+                    return MockResponse().setHeader("Content-Type", "image/png")
+                        .setBody(Buffer().write(imageBytes))
+                }
+                val phase = request.requestUrl!!.queryParameter("phase")!!
+                if (phase == "first") {
+                    firstRequestEntered.countDown()
+                    if (!releaseFirstResponse.await(10, TimeUnit.SECONDS)) {
+                        return MockResponse().setResponseCode(503)
+                    }
+                }
+                return MockResponse().setBody(metadata(phase))
+            }
+        }
+        // 호스트 이름을 조회하지 않고 Debug 앱이 HTTP를 허용한 루프백 주소를 사용한다.
+        val endpoint = localUrl("/ads")
+        fun requestFor(phase: String) = BannerAdRequest(
+            "demo-banner",
+            endpoint.newBuilder().addQueryParameter("phase", phase).build().toString()
+        )
+        val cancelled = ResultListener()
+        val finalLoad = ResultListener()
+        val newLoaded = CountDownLatch(1)
+        val newLoadCount = AtomicInteger()
+        try {
+            scenario.onActivity { it.banner().load(requestFor("first"), cancelled) }
+            assertTrue("기존 요청이 서버에 도착해야 합니다", firstRequestEntered.await(3, TimeUnit.SECONDS))
+            scenario.onActivity { activity ->
+                val banner = activity.banner()
+                banner.load(requestFor("second"), object : BannerAdLoadListener {
+                    override fun onLoaded() {
+                        assertSame(Looper.getMainLooper(), Looper.myLooper())
+                        assertEquals(
+                            BannerAdApplyResult.Applied(BannerAdInfo("second", "demo-banner")),
+                            banner.show()
+                        )
+                        newLoadCount.incrementAndGet()
+                        // 새 API의 성공 콜백에서 기존 API로 재진입해도 같은 세션의 최신 요청이 된다.
+                        banner.load(requestFor("third"), finalLoad)
+                        newLoaded.countDown()
+                    }
+
+                    override fun onFailed(error: BannerAdError) = fail(error.toString())
+                })
+            }
+            assertTrue("새 리스너의 성공 콜백을 받아야 합니다", newLoaded.await(4, TimeUnit.SECONDS))
+            finalLoad.await()
+            assertEquals(1, newLoadCount.get())
+            assertEquals(1, finalLoad.loads.get())
+            assertNull(finalLoad.error.get())
+            releaseFirstResponse.countDown()
+            assertFalse("취소된 기존 요청의 콜백이 전달되면 안 됩니다", cancelled.receivedWithin(500))
+            scenario.onActivity {
+                assertEquals(
+                    BannerAdApplyResult.Applied(BannerAdInfo("third", "demo-banner")),
+                    it.banner().show()
+                )
+            }
+        } finally {
+            releaseFirstResponse.countDown()
+        }
     }
 
     @Test

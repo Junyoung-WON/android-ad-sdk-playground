@@ -210,7 +210,7 @@ class BannerDisplayIntegrationTest {
         val failed = CountDownLatch(1)
         server.enqueue(MockResponse().setResponseCode(204).setHeadersDelay(500, TimeUnit.MILLISECONDS))
         scenario.onActivity {
-            banner.load(request(), object : BannerAdListener {
+            banner.load(request(), object : BannerAdLoadListener {
                 override fun onLoaded() = fail("광고 없음 응답이어야 합니다")
                 override fun onFailed(error: BannerAdError) { failed.countDown() }
             })
@@ -249,7 +249,7 @@ class BannerDisplayIntegrationTest {
         val failed = CountDownLatch(1)
         server.enqueue(MockResponse().setResponseCode(204))
         scenario.onActivity {
-            banner.load(request(), object : BannerAdListener {
+            banner.load(request(), object : BannerAdLoadListener {
                 override fun onLoaded() = fail("광고 없음 응답이어야 합니다")
                 override fun onFailed(error: BannerAdError) { failed.countDown() }
             })
@@ -282,7 +282,7 @@ class BannerDisplayIntegrationTest {
         val loaded = CountDownLatch(1)
         var loadError: BannerAdError? = null
         scenario.onActivity {
-            banner.load(request(), object : BannerAdListener {
+            banner.load(request(), object : BannerAdLoadListener {
                 override fun onLoaded() { loaded.countDown() }
                 override fun onFailed(error: BannerAdError) { loadError = error; loaded.countDown() }
             })
