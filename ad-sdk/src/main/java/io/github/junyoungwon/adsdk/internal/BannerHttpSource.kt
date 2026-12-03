@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Call
 import okhttp3.Callback
@@ -30,8 +31,9 @@ import okhttp3.Response
  *
  * @property adId 비어 있지 않은 광고 응답 식별값입니다.
  * @property imageUrl 절대 HTTP(S) 이미지 주소입니다. 이미지를 다운로드하거나 디코딩할 수 있는지까지 검증한 값은 아닙니다.
+ * @property impressionUrl 선택적인 노출 전송 주소입니다. 원문을 전달하고 전송 단계에서 검증하며 잘못된 값으로 로드를 실패시키지 않습니다.
  */
-internal data class BannerCreative(val adId: String, val imageUrl: HttpUrl)
+internal data class BannerCreative(val adId: String, val imageUrl: HttpUrl, val impressionUrl: String? = null)
 
 /**
  * 광고 데이터의 HTTP 요청과 응답 검증을 담당합니다. 이미지 준비는 [BannerImageLoader]가 수행합니다.
@@ -109,7 +111,7 @@ internal class BannerHttpSource(
         })
     }
 
-    /** JSON 객체와 비어 있지 않은 adId, 절대 HTTP(S) imageUrl을 검증합니다. 추가 필드는 사용하지 않습니다. */
+    /** 필수 광고 데이터를 검증하고 선택적인 impressionUrl은 전송 단계에서 확인하도록 원문으로 전달합니다. */
     private fun parseCreative(body: String): BannerCreative {
         val json = try {
             Json.parseToJsonElement(body) as? JsonObject
@@ -124,7 +126,13 @@ internal class BannerHttpSource(
         val adId = requiredString("adId")
         val imageUrl = requiredString("imageUrl").toHttpUrlOrNull()
             ?: fail(Code.INVALID_RESPONSE, "imageUrl must be an absolute HTTP(S) URL")
-        return BannerCreative(adId, imageUrl)
+        val tracking = json["impressionUrl"]
+        val impressionUrl = when {
+            tracking == null || tracking is JsonNull -> null
+            tracking is JsonPrimitive && tracking.isString -> tracking.content
+            else -> tracking.toString()
+        }
+        return BannerCreative(adId, imageUrl, impressionUrl)
     }
 
     private fun fail(code: Code, message: String): Nothing =

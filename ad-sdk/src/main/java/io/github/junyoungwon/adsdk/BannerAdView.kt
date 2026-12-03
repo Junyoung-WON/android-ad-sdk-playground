@@ -18,6 +18,7 @@ import io.github.junyoungwon.adsdk.internal.BannerDisplayTracker
 import io.github.junyoungwon.adsdk.internal.BannerHttpSource
 import io.github.junyoungwon.adsdk.internal.BannerImageLoader
 import io.github.junyoungwon.adsdk.internal.BannerImpressionTracker
+import io.github.junyoungwon.adsdk.internal.BannerImpressionDelivery
 import io.github.junyoungwon.adsdk.internal.BannerLoadSession
 import io.github.junyoungwon.adsdk.internal.visibleImageFraction
 import java.util.concurrent.TimeUnit
@@ -42,7 +43,9 @@ import okhttp3.OkHttpClient
  * 같은 소재라도 새 adId로 제공된 광고는 별도로 판정하며, 같은 adId의 재로드나 반복 show로 콜백을 중복 호출하지 않습니다.
  * 면적은 사각형의 클리핑을 기준으로 하며,
  * 다른 View의 임의 가림이나 투명 픽셀까지 측정하는 공인 측정 구현은 아닙니다.
- * 총 가시 시간 집계와 서버 전송, 과금은 제공하지 않습니다.
+ * 서버가 impressionUrl을 제공하면 조건을 충족한 광고의 노출 이벤트를 별도로 전송합니다.
+ * onImpression은 서버 응답을 기다리지 않으며 전송 실패가 광고 로드나 반영 실패로 바뀌지 않습니다.
+ * 총 가시 시간 집계와 실제 과금은 제공하지 않습니다.
  *
  * 로드 상태와 시간 판정은 내부 객체에 위임하며, 이 View가 이미지 반영과 화면 상태 관찰,
  * 검사 예약과 콜백 순서를 연결합니다. 이 클래스가 제공하는 SDK 메서드와 리스너 콜백은 메인 스레드에서 사용합니다.
@@ -54,6 +57,7 @@ import okhttp3.OkHttpClient
  * 관찰이 중단되면 연속 시간은 초기화하지만 광고를 유지하고, 최초 화면 표시 이력과 노출 판정 이력도 유지합니다.
  * 이 View가 생성한 scope, HTTP client와 Coil ImageLoader의 최종 정리도 destroy에서 수행합니다.
  * 내부 Source와 Loader는 이 자원을 전달받아 사용하며, 로드 세션과 View가 같은 광고 객체를 함께 참조할 수 있습니다.
+ * 이미 발생한 노출의 전송은 별도 송신자가 자원을 소유하므로 이 View를 해제해도 제한 시간까지 계속합니다.
  */
 public class BannerAdView @JvmOverloads constructor(
     context: Context,
@@ -79,7 +83,7 @@ public class BannerAdView @JvmOverloads constructor(
     private val session = BannerLoadSession<PreparedBanner>(scope) { request ->
         val creative = source.fetch(request)
         val drawable = images.prepare(creative)
-        PreparedBanner(BannerAdInfo(creative.adId, request.placementId), drawable)
+        PreparedBanner(BannerAdInfo(creative.adId, request.placementId), drawable, creative.impressionUrl)
     }
     private val image = ImageView(context).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
@@ -271,6 +275,7 @@ public class BannerAdView @JvmOverloads constructor(
      * 최초 화면 표시 이력과 노출 판정 이력을 비우고 두 리스너의 참조를 정리합니다.
      * 소유한 scope를 취소하고 Coil ImageLoader를 종료합니다. HTTP client의 연결 풀을 정리하고 실행기를 종료합니다.
      * 이후 load와 리스너 등록은 무시하며 show는 [BannerAdShowError.Code.DESTROYED]를 전달합니다.
+     * 이미 발생해 전송을 시작한 노출 이벤트는 별도 자원을 사용해 제한 시간까지 처리합니다. 새 노출 관찰은 중단합니다.
      * 참조 정리는 Bitmap 등의 메모리가 즉시 회수된다는 보장은 아닙니다.
      *
      * @throws IllegalStateException 메인 스레드가 아닌 곳에서 호출하면 발생합니다.
@@ -380,7 +385,11 @@ public class BannerAdView @JvmOverloads constructor(
         val qualifiedAd = impressions.observe(eligible)
         impressions.remainingMillis()?.let { postDelayed(visibilityCheck, it) }
         // 이후 상태를 덮어쓰지 않아 콜백 안에서 show/load/destroy할 수 있다.
-        if (qualifiedAd != null) impressionListener?.onImpression(qualifiedAd)
+        if (qualifiedAd != null) {
+            // 호스트가 콜백 안에서 destroy하거나 다른 광고를 show하기 전에 현재 광고의 주소를 확보한다.
+            BannerImpressionDelivery.enqueue(qualifiedAd, displayedAd?.impressionUrl)
+            impressionListener?.onImpression(qualifiedAd)
+        }
     }
 
     /** 화면 관찰과 예약 작업을 함께 중단합니다. 광고 정보와 이미 판정한 adId 이력은 보존합니다. */
@@ -401,8 +410,8 @@ public class BannerAdView @JvmOverloads constructor(
     }
 
     /**
-     * 같은 광고의 식별 정보와 이미지가 함께 반영되도록 보관하는 묶음입니다.
+     * 같은 광고의 식별 정보와 이미지 및 노출 전송 주소가 함께 반영되도록 보관하는 묶음입니다.
      * 로드 완료 후 Session과 View가 함께 참조할 수 있으며 스스로 이미지 자원을 해제하지 않습니다.
      */
-    private data class PreparedBanner(val info: BannerAdInfo, val drawable: Drawable)
+    private data class PreparedBanner(val info: BannerAdInfo, val drawable: Drawable, val impressionUrl: String?)
 }
