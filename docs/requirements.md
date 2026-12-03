@@ -36,7 +36,7 @@
 - JDK 17·Gradle 8.13·AGP 8.11.1·Kotlin 2.2.21, compileSdk 36·샘플 targetSdk 36을 사용한다. 두 모듈 minSdk 26과 바이트코드 11은 기존 템플릿을 유지한 초기 선택이며, SDK 제품의 영구 지원 범위 합의를 뜻하지 않는다.
 - 기존 Views/XML 기반 샘플을 활용한다. 초기 세팅 이후 첫 배너의 로드·광고 표시 API와 모의 서버를 추가했다. 현재 계약은 아래 적용 항목을 따른다.
 - 구현 의존성은 OkHttp 4.12.0·Coil 2.7.0·Coroutines 1.10.2·kotlinx.serialization JSON 1.9.0이다. 노출 판정과 서버 전송은 아래 적용 계약을 따르며 클릭은 후속 범위다.
-- 개발 환경·명령은 [README](../README.md), 선택 근거와 검증 범위는 [D-004](decisions.md#d-004--초기-프로젝트-세팅)를 따른다.
+- 개발 환경과 실행 명령은 [실행 가이드](getting-started.md), SDK 사용 예는 [SDK 사용 가이드](sdk-guide.md), 테스트 절차는 [테스트 가이드](testing.md)를 따른다. 초기 환경의 선택 근거와 검증 범위는 [D-004](decisions.md#d-004--초기-프로젝트-세팅)에 기록했다.
 
 ### 현재 객체와 API의 책임
 
@@ -124,7 +124,7 @@ GET /ads?placementId=demo-banner&scenario=normal
 - 이미지의 HTTP·다운로드·디코딩 실패는 모두 이미지 준비 단계의 `IMAGE_LOAD`다. 로드 성공 알림과 광고 표시는 발생하지 않는다.
 - SDK가 실패 후 `load()`를 자동 재호출하는 정책은 없다. HTTP 계층은 OkHttp의 기본 연결 복구를 허용하므로, 끊긴 풀 연결 등을 만났을 때 호출 제한 시간 안에서 GET이 재시도될 수 있다. 로드 콜백 한 번이 서버 요청 한 번을 보장하지 않는다. `adId`는 응답 검증, 광고 표시 성공 정보와 View 내 노출 중복 판정에 사용하며 노출 조건 충족 후 해당 광고의 이벤트를 전송할 때도 사용한다.
 - Python 표준 라이브러리 모의 서버는 로컬 루프백에서만 수신한다. Debug 샘플만 `127.0.0.1` HTTP를 허용하고 ADB reverse로 연결한다. SDK가 호스트의 네트워크 보안 정책을 완화하지 않는다.
-- `normal`, `no-fill`, `http-error`, `invalid-response`, `image-failure`, `slow` 시나리오를 샘플에서 선택한다. 실행 절차는 [README](../README.md)를 따른다.
+- `normal`, `no-fill`, `http-error`, `invalid-response`, `image-failure`, `slow` 시나리오를 샘플에서 선택한다. 실행 절차는 [실행 가이드](getting-started.md)를 따른다.
 - 회전 실험용 샘플 UI는 `delayMs`로 광고 데이터 응답을 0~4000ms 지연시킨다. 미입력 시 0이며 범위를 벗어나거나 정수가 아니면 서버가 400을 반환한다. `slow`는 시간 초과 전용 8초 지연을 유지한다. 이 제어는 SDK의 지연·제한 시간 계약을 바꾸지 않는다.
 
 ### 로드 리스너의 단계적 전환 — 적용

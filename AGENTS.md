@@ -1,6 +1,6 @@
 # 광고 SDK 문제 해결 프로젝트 — 작업 지침
 
-최종 내용 갱신일: 2026-11-29
+최종 내용 갱신일: 2026-12-01
 
 ## 1. 주된 목표
 
@@ -69,8 +69,14 @@
 
 ## 5. 문서 위치와 읽기 규칙
 
+README.md는 프로젝트의 목적과 해결한 문제, 구현 범위 및 간략한 구조를 소개한다. 환경 설정과 샘플 실행, 테스트 절차 및 SDK 사용법은 아래 가이드에 작성하고 README에서는 링크로 안내한다. 기능 계약의 정본은 requirements.md로 유지하며 가이드에서 같은 정책을 별도로 확정하지 않는다.
+
 | 문서 | 정본으로 관리할 내용 | 읽을 시점 |
 | --- | --- | --- |
+| [README.md](README.md) | 프로젝트 소개와 목적, 해결한 문제와 간략한 구조 | 프로젝트 처음 탐색 |
+| [docs/getting-started.md](docs/getting-started.md) | 개발 환경, 빌드와 샘플 실행, 모의 서버 연결과 문제 해결 | 실행 환경 구성과 샘플 실행 |
+| [docs/sdk-guide.md](docs/sdk-guide.md) | SDK 연동 코드, API 사용 방법과 기존 API 이전 안내 | SDK 사용 예 작성과 공개 API 변경 |
+| [docs/testing.md](docs/testing.md) | 자동 테스트 명령, 샘플을 통한 동작 확인과 검증 범위 | 테스트 실행과 재현 절차 변경 |
 | [docs/project-context.md](docs/project-context.md) | 목적·지원 맥락·합의/제안·현재 진행 상태·다음 단계 | 작업 시작·세션 인계 |
 | [docs/ad-domain.md](docs/ad-domain.md) | 광고 흐름·개념·공식 자료와 정정 | 도메인 학습·정책 해석 |
 | [docs/requirements.md](docs/requirements.md) | 해결할 문제·기능·계약·예외·완료 기준·미정 사항 | 설계·구현·테스트 변경 전 |
