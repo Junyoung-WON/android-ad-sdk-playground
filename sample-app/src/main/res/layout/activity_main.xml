@@ -157,5 +157,24 @@
             android:layout_width="match_parent"
             android:layout_height="100dp"
             android:layout_marginTop="16dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:labelFor="@id/tracking_scenario"
+            android:text="@string/tracking_scenario_label" />
+
+        <Spinner
+            android:id="@+id/tracking_scenario"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:entries="@array/tracking_scenarios" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/tracking_help"
+            android:textAppearance="?attr/textAppearanceCaption" />
+
     </LinearLayout>
 </ScrollView>

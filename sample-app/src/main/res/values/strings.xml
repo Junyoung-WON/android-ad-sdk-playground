@@ -6,6 +6,17 @@
     <string name="server_url_label">광고 응답 주소</string>
     <string name="default_server_url" translatable="false">http://127.0.0.1:8080/ads</string>
     <string name="scenario_label">모의 응답</string>
+    <string name="tracking_scenario_label">노출 이벤트 전송 시나리오</string>
+    <string name="tracking_help">다음 로드부터 적용됩니다. 전송 결과는 BannerTracking 로그와 서버 /events에서 확인하세요. onImpression은 서버 수신 결과를 뜻하지 않습니다.</string>
+    <string-array name="tracking_scenarios">
+        <item>정상 수신</item>
+        <item>첫 요청 실패 후 재시도</item>
+        <item>서버 기록 뒤 응답 유실</item>
+        <item>두 요청 모두 서버 오류</item>
+        <item>서버 기록 뒤 응답 시간 초과</item>
+        <item>전송 주소 없음</item>
+        <item>잘못된 전송 주소</item>
+    </string-array>
     <string name="response_delay_initial">광고 응답 지연: 0초</string>
     <string name="response_delay_label">광고 응답 지연: %1$d초</string>
     <string name="response_delay_help">회전 실험은 정상 배너·3~4초 지연으로 시작하세요. 시간 초과 시나리오는 지연 설정과 관계없이 8초입니다. 지연 변경은 다음 요청부터 적용됩니다.</string>
@@ -31,7 +42,7 @@
     <string name="hide_banner">배너 숨기기</string>
     <string name="reveal_banner">배너 다시 보기</string>
     <string name="impression_initial">onImpression 콜백 수신: 0회\n창에 포커스가 있고 광고 이미지의 50% 이상이 연속 1초 보이면 콜백을 호출합니다.</string>
-    <string name="impression_detected">onImpression 콜백 수신: %1$d회\n조건을 충족한 광고 ID: %2$s\n서버 집계와 과금은 구현하지 않았습니다.</string>
+    <string name="impression_detected">onImpression 콜백 수신: %1$d회\n조건을 충족한 광고 ID: %2$s\n서버 수신 여부는 로그와 /events에서 별도로 확인하세요. 과금 결과가 아닙니다.</string>
     <string name="display_initial">최초 화면 표시 콜백 수신: 0회\n이미지 영역이 일부라도 보이면 adId별 한 번 전달합니다.</string>
     <string name="display_detected">최초 화면 표시 콜백 수신: %1$d회\n광고 ID: %2$s\n재등장 횟수나 노출 집계가 아닙니다.</string>
 </resources>

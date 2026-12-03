@@ -110,6 +110,7 @@ class MainActivity : AppCompatActivity() {
         }
         createBanner()
         val scenarios = listOf("normal", "no-fill", "http-error", "invalid-response", "image-failure", "slow")
+        val trackingScenarios = listOf("normal", "retry-once", "drop-response", "always-fail", "slow", "missing-url", "invalid-url")
         load.setOnClickListener {
             status.setText(R.string.loading_banner)
             show.isEnabled = false
@@ -117,14 +118,16 @@ class MainActivity : AppCompatActivity() {
             val endpoint = findViewById<EditText>(R.id.server_url).text.toString().trim()
             // 광고 표시 시나리오: 정상, 광고 없음, 서버 오류, 잘못된 응답, 이미지 준비 실패, 응답 지연 및 시간 초과
             val scenario = scenarios[findViewById<Spinner>(R.id.scenario).selectedItemPosition]
+            val trackingScenario = trackingScenarios[findViewById<Spinner>(R.id.tracking_scenario).selectedItemPosition]
             // EditText에 입력된 URL 주소
             val delayMs = responseDelay.progress * 1000
             val url = endpoint.toUri().buildUpon()
                 .appendQueryParameter("scenario", scenario)
                 .appendQueryParameter("delayMs", delayMs.toString())
+                .appendQueryParameter("trackingScenario", trackingScenario)
                 .build()
             val requestNumber = ++loadNumber
-            record("로드 시작 · 요청=$requestNumber 시나리오=$scenario 지연=${delayMs}ms")
+            record("로드 시작: 요청=$requestNumber 시나리오=$scenario 전송=$trackingScenario 지연=${delayMs}ms")
             banner.load(BannerAdRequest("demo-banner", url.toString()), object : BannerAdLoadListener {
                 override fun onLoaded() {
                     record("로드 성공 · 요청=$requestNumber 종료된 화면=$isDestroyed")
