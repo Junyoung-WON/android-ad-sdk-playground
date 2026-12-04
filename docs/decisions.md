@@ -1,6 +1,6 @@
 # 의사결정·실험 기록
 
-최종 내용 갱신일: 2026-11-29
+최종 내용 갱신일: 2026-12-03
 
 현재 계약·범위의 정본은 [요구사항](requirements.md), 현재 진행 상태의 정본은 [프로젝트 맥락](project-context.md)이다. 이 문서는 판단 근거와 의미 있는 실험 결과를 남긴다. 모든 대화·명령·커밋을 그대로 복사하는 일지는 아니다.
 
@@ -71,7 +71,7 @@
 - 실제 검증: JBR 17.0.12/macOS ARM64, API 34 ARM64 에뮬레이터. SDK 단위 테스트 16개, 샘플 호스트 기기 통합 테스트 4개 통과. 최종 `testDebugUnitTest`·두 모듈 Debug 빌드·`connectedDebugAndroidTest`·두 모듈 `lintDebug`를 `--no-watch-fs`로 실행해 성공했다. Lint 오류 0개이며 SDK에는 새 버전 안내 경고 12개가 남는다. 샘플 Lint 이슈는 없다.
 - 실제 시연: Python 모의 서버·ADB reverse를 연결해 로드 완료 시 빈 배너 영역, 별도 광고 표시 버튼 후 합성 이미지·광고 라벨을 캡처로 확인했다. 테스트는 실제 광고망 E2E가 아닌 로컬 HTTP·SDK·샘플 연동 검증이다. 테스트 서버의 `localhost`/허용 주소 불일치도 발견해 테스트 URL을 `127.0.0.1`로 맞췄다.
 - 한계·다음 질문: API 26·36 실행, R8 활성화·외부 AAR 소비, 화면 이동·회전·백그라운드의 전체 수명 시나리오는 미검증이다. 현재 View 바인딩과 실제 화면 광고 표시·노출을 어떻게 구분할지, 호스트의 명시적 해제가 충분히 사용하기 쉬운지 추가 관찰한다. 로드·광고 표시 분리만으로 별도 프리로드·만료·소비 정책을 완성한 것은 아니다.
-- 관련: [BannerAdView](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdView.kt), [단위 테스트](../ad-sdk/src/test/java/io/github/junyoungwon/adsdk/internal/BannerLoadSessionTest.kt), [기기 통합 테스트](../sample-app/src/androidTest/java/io/github/junyoungwon/androidadsdkplayground/BannerIntegrationTest.kt), [연동·실행 가이드](../README.md). 당시 `feat/banner-load-and-display`의 변경은 미커밋이었으며 병합·푸시는 수행하지 않았다. 후속 커밋 정리는 D-009를 따른다.
+- 관련: [BannerAdView](../ad-sdk/src/main/java/io/github/junyoungwon/adsdk/BannerAdView.kt), [단위 테스트](../ad-sdk/src/test/java/io/github/junyoungwon/adsdk/internal/BannerLoadSessionTest.kt), [기기 통합 테스트](../sample-app/src/androidTest/java/io/github/junyoungwon/androidadsdkplayground/BannerIntegrationTest.kt), [SDK 사용 가이드](sdk-guide.md)와 [실행 가이드](getting-started.md). 당시 `feat/banner-load-and-display`의 변경은 미커밋이었으며 병합·푸시는 수행하지 않았다. 후속 커밋 정리는 D-009를 따른다.
 - 참고: [Android 코루틴 권장 사항](https://developer.android.com/kotlin/coroutines/coroutines-best-practices), [취소 가능한 콜백 연결](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/suspend-cancellable-coroutine.html), [Coil 2.7.0 ImageLoader 소스](https://github.com/coil-kt/coil/blob/2.7.0/coil-base/src/main/java/coil/ImageLoader.kt). 연결 복구 근거는 실제 사용한 OkHttp 4.12.0 Maven sources JAR의 `OkHttpClient.Builder.retryOnConnectionFailure` KDoc과 재현·수정 후 테스트 결과다.
 
 ## D-006 — 사용자 코드 검토와 회전 실험 지원
@@ -479,6 +479,93 @@ BannerImpressionTracker.display는 이미지를 표시하지 않고 판정할 �
 KDoc 문체 변경과 이 후속 기록은 미커밋 상태다. 푸시와 PR 생성은 수행하지 않았으며 다른 세션의 지원 자료는 보존했다.
 
 사용자 후속 요청에 따른 원격 반영(2026-11-29): KDoc 문체 변경을 6955b71로 커밋하고 feat/banner-api-clarity를 푸시했다. main을 대상으로 [PR #5](https://github.com/Junyoung-WON/android-ad-sdk-playground/pull/5)를 생성한 뒤 본문에 존댓말 통일 내용을 짧게 추가했다. PR이 OPEN 상태이고 게시한 본문 및 원격 커밋이 로컬과 일치함을 확인했다. 병합하지 않았으며 사용자의 지원 자료는 커밋에서 제외했다. 이후 사용자가 게시 결과 문서 두 개도 커밋하고 푸시하도록 요청해 이번 문서 커밋에 포함한다. 사용자가 직접 수정한 PR의 문제 설명을 보존하고 나머지 본문에서 개명 범위와 전환 방법, 객체의 책임 및 검증 한계가 이어지도록 다듬는다. 공개 계약과 코드는 변경하지 않는다. 위 미커밋 표현은 문체 변경 직후의 상태다.
+
+## D-035 — 노출 이벤트 전송과 서버 중복 기록 방지
+
+- 날짜와 상태: 2026-11-30 구현 및 검증, 2026-12-01 문서 마무리. 첫 구현 채택. feat/banner-impression-tracking에서 작업했으며 아직 커밋하거나 푸시하지 않았다.
+- 문제: SDK의 onImpression만으로는 광고 서버가 이벤트를 받았는지 알 수 없다. 특히 서버가 기록한 뒤 응답만 유실되면 SDK는 실패로 판단할 수 있고, 단순 재전송은 집계를 늘릴 수 있다. 호스트의 화면 종료가 이미 발생한 이벤트까지 취소하는 문제도 구분해야 한다.
+- 책임: SDK는 노출 조건 충족 광고의 정보를 고정해 제한된 전송을 수행한다. 서버는 발급 ID와 지면 및 이벤트 종류를 확인하고 같은 impression을 한 번만 기록한다. 호스트의 onImpression은 기존대로 조건 충족만 전달받으며 수신 확인이나 과금 결과로 바꾸지 않는다.
+
+### 선택한 계약과 구조
+
+사용자는 View 종료 후에도 발생한 이벤트를 제한 시간까지 전송하고 일시 실패에 한 번 재시도하도록 선택했다. 선택 주소 impressionUrl이 잘못돼도 로드는 유지하며, 첫 구현은 공개 전송 리스너 대신 SDK 로그와 서버 내역으로 확인하기로 했다. 요청과 응답, 오류 분류 및 시간 예산의 정확한 값은 이 선택을 검증하기 위한 초기 구현 정책이며 [적용 계약](requirements.md#노출-이벤트-전송--적용)에 정리했다.
+
+BannerAdView는 Tracker가 반환한 광고 정보와 현재 광고의 주소를 호스트 콜백 전에 BannerImpressionDelivery.enqueue에 전달한다. Delivery는 주소를 검증하고 이벤트마다 독립적인 scope와 HTTP client를 소유하며 끝나면 정리한다. BannerImpressionSender.send는 같은 JSON을 최대 두 번 전송하고 서버의 recorded 또는 duplicate 확인 응답을 검증한다. View의 이미지와 Activity는 전송 작업에 보관하지 않는다.
+
+View의 기존 client를 공유하면 destroy가 전송 중인 Call까지 취소하므로 채택하지 않았다. 전역 공유 client를 두는 대안은 연결 재사용에 유리하지만 종료 주체와 동시 전송 관리까지 추가로 정해야 한다. 첫 구현에서는 이벤트별 자원으로 종료 책임을 명확히 했다. 이벤트가 많아질수록 연결 생성 비용이 늘어난다는 한계가 있으며 실제 전송량을 근거로 공유 구조를 다시 검토한다. 모든 SDK에서 권장되는 일반 구조라고 주장하지 않는다.
+
+모의 서버의 ImpressionStore는 중복 확인과 최초 기록을 같은 잠금 안에서 처리한다. 발급한 adId의 첫 이벤트는 recorded, 재수신은 duplicate로 응답한다. 응답 유실 실험에서는 최초 기록 후 연결만 닫고 기록을 유지한다. 서버 이력은 메모리에만 보관한다. 영속 큐와 앱 프로세스 종료 후 복구, 실제 과금 검증은 포함하지 않았다.
+
+### 구현 중 확인한 반례
+
+OkHttp 4.12.0에서 retryOnConnectionFailure(false)만으로는 503과 Retry-After: 0의 자동 후속 요청이 막히지 않았다. SDK가 센 두 번의 Call보다 서버 요청이 많아질 수 있는 반례다. [해당 버전의 RetryAndFollowUpInterceptor](https://github.com/square/okhttp/blob/parent-4.12.0/okhttp/src/main/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt)를 확인하고 요청 본문을 isOneShot으로 지정했다. SDK가 명시적으로 재시도할 때는 새 본문을 만든다. 해당 응답에서 SDK 시도 수와 서버 요청 수가 모두 두 번인지 회귀 테스트로 확인했다. Retry-After가 0 이외의 값을 제공하면 첫 구현에서는 추가 시도를 생략하며 장시간 대기를 예약하지 않는다.
+
+응답 유실 단위 테스트의 초기 실패는 재시도 URL의 localhost가 IPv6로 해석됐지만 서버가 IPv4에 바인딩된 환경 차이였다. 테스트 주소를 127.0.0.1로 고정해 응답 유실과 이름 해석을 분리했다. 제품의 DNS 정책이나 연결 풀을 바꿔 테스트를 통과시키지 않았다. Python 서버의 동시 요청 검증에서는 기본 소켓 대기열 한계로 연결이 초기화돼 대기열을 32로 늘렸다. 그 뒤 동시 중복 수신 테스트가 통과했다.
+
+### 검증 결과와 남은 판단
+
+SDK 단위 테스트 48개와 API 34 ARM64 에뮬레이터 기기 테스트 44개가 통과했다. 새 기기 테스트는 호스트 리스너 없는 전송, 반복 show의 추가 전송 억제, onImpression에서 destroy한 뒤 재시도, A 콜백에서 B로 교체해도 A의 정보 유지, 잘못된 전송 주소와 로드 계약 분리를 확인한다. Sender 단위 테스트는 응답 유실과 재시도 횟수, 잘못된 확인 응답, 전체 시간 예산과 Call 취소, 외부 취소 및 영구 통신 오류를 검증한다. 전체 실행 뒤에는 A와 B의 전송 주소도 다르게 주도록 기기 테스트를 보강해 해당 4개만 다시 통과했다. 재실행 중 기기 연결 부재로 한 번 중단됐으며 에뮬레이터를 다시 부팅한 뒤 확인했다. 최신 기기 보고서는 이 선택 실행 4개를 담고 있으며 앞선 전체 실행과 구분한다.
+
+Python HTTP 서버 테스트 8개가 통과했다. 같은 adId의 중복과 서로 다른 adId, 동시 16개 요청의 한 번 기록, 잘못된 이벤트 거부, 기록 뒤 응답 유실과 일시 실패 시나리오를 검증했다. 두 모듈의 Debug 빌드와 Lint도 성공했다. SDK의 기존 버전 안내 경고는 남는다. 실제 광고망, 프로세스 사망 복구, 서버 재시작 후 중복 이력 유지와 부정 트래픽 판정은 검증 범위가 아니다.
+
+샘플 앱과 Python 서버를 8097 임시 포트와 ADB reverse로 연결한 응답 유실 실험도 수행했다. onImpression은 한 번 호출됐고 SDK는 같은 이벤트를 두 번 전송했다. /events에서 최초 기록 1건과 중복 수신 1건을 확인했고 SDK도 Received(duplicate=true, attempts=2)를 기록했다. 자동 테스트 내부 서버만으로 검증한 결과와 별도로 실제 샘플과 Python 서버의 연결을 확인한 관찰이다.
+
+다음 사용자 검토는 SDK가 받은 확인 응답과 서버 기록을 adId로 비교하는 일이다. 실패 로그만으로 서버 미기록을 단정하면 안 되는 이유와 Delivery의 자원 소유권을 설명해 본다. 전송 결과를 호스트가 처리할 사용처, 클라이언트 공유와 동시 전송 제한, 영속 저장은 필요가 확인되면 별도 계약으로 검토한다. AGENTS.md는 기존 책임 구분과 문서 관리 원칙으로 충분해 수정하지 않았다.
+
+## D-036 — README 소개와 실행 가이드의 역할 분리
+
+- 날짜와 상태: 2026-12-01, 사용자 요청으로 적용했다. 문서 변경이며 코드와 기능 계약은 유지했다. 커밋과 푸시는 하지 않았다.
+- 문제와 선택: README에 프로젝트 소개와 실행 명령, 연동 코드 및 실험 절차가 함께 있어 목적과 해결한 문제를 빠르게 파악하기 어려웠다. README는 소개와 구현 이유, 문제 해결 및 간략한 구조를 설명하고 실행 안내는 별도 가이드에서 관리하기로 했다.
+- 반영: 개발 환경과 샘플 실행은 getting-started.md, SDK 사용과 기존 API 이전은 sdk-guide.md, 자동 테스트와 수동 실험은 testing.md로 옮겼다. 기능 계약의 정본은 requirements.md로 유지하며 가이드에서 사용 방법과 관련 계약을 연결한다. AGENTS.md에 반복 적용할 문서 관리 기준과 경로를 추가하고 다른 문서의 실행 안내 링크도 맞췄다.
+- 확인: 기존 README의 명령과 코드 예제 블록 9개가 이동 후 그대로 유지되는지 비교했다. 관련 문서의 로컬 링크와 앵커 142개를 확인했으며 오류가 없었다. 코드 변경이 없어 빌드와 동작 테스트를 재실행하지 않았다. 이후 공개 API나 재현 절차를 바꿀 때 해당 가이드를 함께 갱신한다.
+
+가상 기기 실행 안내 보완(2026-12-01): 사용자가 getting-started.md에서 기기를 선택하고 실행하는 방법을 찾을 수 없다고 지적했다. 기존 안내는 실행 대상이 준비돼 있다고 가정하고 있었다. 공식 Android 문서와 로컬 Android CLI 도움말 및 AVD 목록을 확인해 Device Manager에서의 선택과 부팅, 앱 실행 대상 선택, CLI 실행 명령을 추가했다. 기기 생성이 필요한 경우와 여러 기기 중 하나에만 설치하는 방법도 설명했다. 이번에는 기기를 새로 부팅하거나 앱을 실행하지 않았다. AGENTS.md는 기존 가이드 갱신 규칙으로 충분해 추가 변경하지 않았다.
+
+## D-037 — IDE의 빈 기기 목록과 ADB offline 조사
+
+- 날짜와 상태: 2026-12-01, 초기 읽기 전용 조사 후 사용자가 IDE 재시작으로 목록 복구를 보고했다. 이후 남은 Medium Phone 프로세스를 종료하고 재부팅을 확인했다. 빈 목록의 직접 원인은 미확정이다.
+- 문제: 사용자가 IDE의 기존 가상 기기가 모두 보이지 않고 새 기기 추가도 되지 않는다고 보고했다. 실제 기기 설정 삭제와 IDE의 목록 조회 문제를 먼저 구분했다.
+- 확인한 사실: android emulator list에 AVD 6개가 조회됐다. 기본 AVD 디렉터리의 설정 파일과 각 시스템 이미지 경로가 존재했고 CLI 및 프로젝트 SDK 경로는 일치했다. ADB에서는 emulator-5554가 offline이고 IDE 로그에도 반복됐다. Homebrew와 SDK의 ADB 버전은 모두 35.0.2였다.
+- 해석과 한계: 저장된 AVD가 삭제된 상태는 아니다. offline은 실행 기기와의 연결 문제이며 이것만으로 Device Manager의 빈 목록과 추가 실패의 원인을 확정할 수 없다. CLI의 Studio 연결 확인 도구는 지원 버전 제약이 있으므로 미검출을 IDE 미실행의 근거로 사용하지 않았다. IDE 실행 환경의 SDK와 AVD 경로가 실제로 같은지 및 추가 실패 메시지는 더 확인해야 한다.
+- 초기 안내: 기존 기기를 유지한 채 일반 IDE 재시작으로 목록이 돌아오는지 확인하도록 안내했다. 초기 조사에서는 IDE나 ADB를 재시작하거나 기기를 삭제 및 초기화하지 않았다. 절차를 getting-started.md에 보완했고 코드 변경과 동작 테스트는 수행하지 않았다.
+- 후속 조치: 사용자가 목록 복구 후 Medium Phone이 PID 89713으로 이미 실행 중이라는 오류를 보고하고 종료 및 재실행을 요청했다. 명령줄의 -avd Medium_Phone을 확인해 해당 PID에 TERM을 보냈고 종료를 확인했다. KILL 신호는 필요하지 않았다. Android CLI의 콜드 부팅은 잠시 성공한 뒤 프로세스가 종료됐다. 원인을 단정하지 않고 SDK 실행기로 직접 콜드 부팅해 비교했다. 새 실행에서는 AVD 이름 Medium_Phone, ADB device 상태와 sys.boot_completed=1을 확인했다. 기기 데이터 초기화나 ADB 전체 재시작은 수행하지 않았다. 이는 기기 부팅 확인이며 SDK의 API 36 동작 테스트를 수행한 결과는 아니다.
+
+## D-038 — HTTP/1.0 연결 종료 뒤 노출 재시도 실패
+
+- 날짜와 상태: 2026-12-02, 사용자 수동 테스트에서 발견해 수정하고 재현 및 회귀 검증을 완료했다. 현재 기능 브랜치의 미커밋 변경이다.
+- 문제: retry-once와 always-fail이 모두 서버 POST 한 번과 SDK Failed(reason=NETWORK, attempts=2)로 끝났다. retry-once는 두 번째 수신에서 기록하고 always-fail은 두 번 거부하는 서버 정책이므로 정상 결과가 아니다. onImpression 한 번 호출과 첫 503은 두 시나리오에서 공통으로 기대할 수 있지만 두 번째 요청이 서버에 도달해야 했다.
+
+### 원인과 재현 근거
+
+Python Handler는 기본 HTTP/1.0 응답 후 연결을 닫고 Connection: close 헤더를 별도로 보내지 않았다. 서버 로그의 HTTP/1.1은 수신한 요청 줄의 버전이며 응답 버전을 보여주는 값이 아니다. [Python http.server의 protocol_version 설명](https://docs.python.org/3.9/library/http.server.html#http.server.BaseHTTPRequestHandler.protocol_version)과 실제 Handler 설정을 대조했다.
+
+MockWebServer를 HTTP/1.0 및 DISCONNECT_AT_END 조건으로 설정한 두 테스트가 수정 전에 모두 실패했다. 서버는 한 번 수신했는데 client는 연결을 두 번 획득했으며 서로 다른 연결 수는 1개였다. 두 번째 Call에서 unexpected end of stream이 발생해 NETWORK로 끝났다. SDK의 시도 로그는 Call 생성 전이므로 서버가 같은 횟수로 받았다는 뜻이 아니다.
+
+[OkHttp 4.12.0 CallServerInterceptor](https://github.com/square/okhttp/blob/parent-4.12.0/okhttp/src/main/kotlin/okhttp3/internal/http/CallServerInterceptor.kt)는 요청이나 응답의 Connection: close를 확인해 재사용을 중단한다. [같은 버전의 RealConnection](https://github.com/square/okhttp/blob/parent-4.12.0/okhttp/src/main/kotlin/okhttp3/internal/connection/RealConnection.kt)은 짧게 유휴 상태였던 연결에서 항상 소켓을 읽어 종료 여부를 확인하지 않는다. 따라서 서버가 먼저 닫은 연결이 다음 요청에 재사용될 수 있었다. 연결 복구를 끈 현재 전송 정책에서는 이 실패가 SDK의 두 번째 시도를 소모했다.
+
+### 수정과 선택 이유
+
+BannerImpressionSender가 생성하는 각 요청에 Connection: close를 지정했다. 이미 닫힌 HTTP/1.x 연결을 다음 시도에서 재사용하지 않도록 하며, 재시도 횟수를 늘리거나 HTTP 라이브러리의 자동 복구를 켜지 않았다. isOneShot과 최대 두 Call, 5초 전체 예산과 개별 Call 2초는 유지했다. 서버만 HTTP/1.1로 바꾸면 이 조합의 결함을 감추므로 서버 응답 프로토콜은 유지했다.
+
+현재는 이벤트마다 전용 client가 최대 두 번 전송한다. 이 작은 범위에서는 연결 재사용보다 재시도 동작을 명확하게 유지하는 방법을 선택했다. 대신 재시도에 새 TCP 및 필요한 경우 TLS 연결 비용이 생긴다. 공유 클라이언트와 전송량을 확대할 때는 프로토콜별 연결 관리 및 라이브러리의 내부 복구를 함께 다시 검토해야 하며 성능 향상을 검증했다고 주장하지 않는다.
+
+BannerImpressionDelivery의 OkHttp EventListener는 HTTP Call 실패의 예외 종류와 원인을 로그에 남긴다. 서버 수신 로그에는 adId와 httpStatus를 포함해 다른 광고의 요청과 구분하도록 했다. HTTP 실패 진단은 호스트의 onImpression이나 최종 전송 결과용 공개 API가 아니며 기존 콜백 의미를 바꾸지 않는다.
+
+### 검증 결과와 한계
+
+- SDK 단위 테스트 50개 통과. HTTP/1.0에서 503 후 수신 확인, 두 503의 HTTP_STATUS 반환이 각각 서버 요청 두 번으로 끝남을 검증했다. 기존 자동 후속 요청 방지와 취소 및 시간 제한 테스트도 유지했다.
+- API 36 Medium Phone에서 전송 기기 테스트 6개 통과. HTTP/1.0 후 재시도 요청이 실제 서버에 도달하는 경로 두 개를 추가했다. SDK 전체 기기 테스트를 다시 실행한 결과는 아니다.
+- Python 서버 테스트 8개와 두 모듈의 Lint 및 Debug APK와 AAR 빌드 성공. 서버 변경은 로그에만 한정했다.
+- 수정한 샘플을 Python 서버 8098 포트에 연결해 실제 두 시나리오를 확인했다. retry-once는 503 다음 200과 Received(duplicate=false, attempts=2), always-fail은 503 두 번과 Failed(reason=HTTP_STATUS, attempts=2, httpStatus=503)였다. 서버 누계는 수신 시도 4회, 최초 기록 1건과 중복 0건이며 두 광고의 onImpression은 각각 한 번이었다.
+
+임시 서버와 포트 연결은 정리하고 샘플의 주소를 기본 8080으로 복원했다. 사용 중인 원래 서버는 종료하지 않았다. 기존 테스트가 HTTP/1.1 연결 유지 조건에 치우쳐 있었고, 앞선 Python 연결 실험도 응답 유실 경로만 확인해 503 뒤 연결 재사용을 놓쳤다. 테스트 통과가 실제 서버 조합의 모든 실패 경로를 보장하지 않았다는 관찰로 남긴다. 새 회귀 조건과 SDK 시도 및 서버 수신의 구분을 testing.md에 보완했고, requirements.md의 내부 전송 정책도 맞췄다.
+
+## D-039 — 노출 전송 작업의 중간 커밋과 Draft PR
+
+- 날짜와 상태: 2026-12-03, 사용자 요청으로 현재 결과를 분할 커밋하고 원격에 게시했다. 구현 검토는 계속하며 병합하지 않는다.
+- 커밋 기준: SDK 전송과 단위 테스트 및 계약, 모의 서버와 서버 테스트, 샘플 UI와 기기 테스트를 각각 검토할 수 있도록 나눴다. 새 HTTP/1.0 결함 수정도 미커밋이던 송신 기능과 해당 회귀 테스트에 함께 포함했다. 가이드의 역할 분리와 판단 기록은 마지막 문서 커밋으로 묶는다. 코드와 계약은 이 게시 작업에서 추가로 바꾸지 않았다.
+- 실제 결과: SDK 8300313, 서버 0b95579, 샘플 6e7b5d5를 feat/banner-impression-tracking에 푸시하고 [Draft PR #6](https://github.com/Junyoung-WON/android-ad-sdk-playground/pull/6)을 생성했다. 사용자 지정에 따라 PR 본문에는 해결하고자 하는 문제만 작성했다. 아직 검토 중인 구현 방법이나 후속 계획을 PR 본문에 추가하지 않았다. 문서 정리는 같은 작업의 마지막 커밋에 포함해 이어서 푸시한다.
+- 확인과 제외 범위: 단위 테스트 50개와 API 36 전송 기기 테스트 6개의 성공 보고서 및 Lint 결과를 확인했다. Python 서버 테스트 8개와 실제 두 시나리오의 결과는 D-038을 따른다. 실행 코드 변경이 없어 테스트를 재실행하지 않았으며 로컬 문서 링크를 확인했다. 다른 세션의 지원 자료는 커밋에서 제외했다. 커밋 후 상태 기록 때문에 자동 amend나 반복 커밋을 하지 않고 게시한 브랜치와 PR의 실제 상태를 최종 확인한다.
 
 ## 새 문제·실험 기록 형식
 
