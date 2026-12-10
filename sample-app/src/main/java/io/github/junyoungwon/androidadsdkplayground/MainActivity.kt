@@ -110,7 +110,7 @@ class MainActivity : AppCompatActivity() {
         }
         createBanner()
         val scenarios = listOf("normal", "no-fill", "http-error", "invalid-response", "image-failure", "slow")
-        val trackingScenarios = listOf("normal", "retry-once", "drop-response", "always-fail", "slow", "missing-url", "invalid-url")
+        val trackingScenarios = listOf("normal", "retry-once", "drop-response", "always-fail", "slow", "missing-url", "invalid-url", "timeout-once")
         load.setOnClickListener {
             status.setText(R.string.loading_banner)
             show.isEnabled = false
