@@ -2,6 +2,8 @@ package io.github.junyoungwon.adsdk.internal
 
 import io.github.junyoungwon.adsdk.BannerAdInfo
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -18,8 +20,10 @@ import okhttp3.Call
 import okhttp3.Connection
 import okhttp3.EventListener
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.*
@@ -123,6 +127,47 @@ class BannerImpressionSenderTest {
         val result = sender(usedClient = observed).send(event)
         assertEquals(errors.toString(), BannerImpressionSendResult.Received(true, 2), result)
         assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun 서버가_기록한_첫_요청이_시간_초과해도_재시도는_성공하고_노출_기록은_한_건이다() = runBlocking {
+        val recordedAdIds = ConcurrentHashMap.newKeySet<String>()
+        val receivedBodies = LinkedBlockingQueue<String>()
+        val receiptResults = LinkedBlockingQueue<String>()
+        val failures = LinkedBlockingQueue<Pair<Call, IOException>>()
+        val observed = client.newBuilder().eventListener(object : EventListener() {
+            override fun callFailed(call: Call, ioe: IOException) { failures.add(call to ioe) }
+        }).build()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = request.body.readUtf8()
+                receivedBodies.add(body)
+                val adId = Json.parseToJsonElement(body).jsonObject["adId"]!!.jsonPrimitive.content
+                // 서버는 응답 전달 여부와 관계없이 adId별 최초 수신만 기록합니다.
+                val firstReceipt = recordedAdIds.add(adId)
+                val receipt = if (firstReceipt) "recorded" else "duplicate"
+                receiptResults.add(receipt)
+                return ack(receipt, adId).apply {
+                    // 첫 응답의 헤더부터 늦춰 JSON 검증 실패가 아닌 실제 Call 시간 초과를 재현합니다.
+                    if (firstReceipt) setHeadersDelay(6, TimeUnit.SECONDS)
+                }
+            }
+        }
+
+        // 전체 5초와 개별 Call 2초는 실제 전송 설정을 유지합니다.
+        val result = sender(retry = 250, usedClient = observed).send(event)
+
+        assertEquals(BannerImpressionSendResult.Received(true, 2), result)
+        assertEquals(1, failures.size)
+        val (timedOutCall, failure) = failures.single()
+        assertTrue(failure.toString(), failure is InterruptedIOException)
+        assertEquals("timeout", failure.message)
+        assertTrue("시간 초과한 첫 Call은 취소되어야 합니다", timedOutCall.isCanceled())
+        assertEquals(2, server.requestCount)
+        assertEquals(2, receivedBodies.size)
+        assertEquals(receivedBodies.first(), receivedBodies.last())
+        assertEquals(setOf(event.adInfo.adId), recordedAdIds)
+        assertEquals(listOf("recorded", "duplicate"), receiptResults.toList())
     }
 
     @Test
