@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import http.client
 import json
+import socket
 import threading
 import unittest
 from unittest.mock import patch
@@ -77,6 +78,27 @@ class ImpressionServerTest(unittest.TestCase):
         self.assertEqual(1, sum(body["result"] == "recorded" for _, body in results))
         self.assertEqual(15, self.stats()["duplicateCount"])
         self.assertEqual(1, self.stats()["recordedCount"])
+
+    def test_첫_응답이_시간_초과해도_재시도에는_즉시_중복_수신을_응답한다(self):
+        ad = self.get_ad("timeout-once")
+        event = self.event(ad)
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=0.25)
+        try:
+            connection.request("POST", "/events/impression", json.dumps(event),
+                               {"Content-Type": "application/json"})
+            with self.assertRaises(socket.timeout):
+                connection.getresponse()
+        finally:
+            connection.close()
+        self.assertEqual(1, self.stats()["recordedCount"])
+        # 다음 요청은 post의 3초 제한 안에 성공해야 하므로 두 응답을 모두 6초 늦추면 실패합니다.
+        status, receipt = self.post(event)
+        self.assertEqual(200, status)
+        self.assertEqual({"adId": ad["adId"], "result": "duplicate"}, receipt)
+        stats = self.stats()
+        self.assertEqual(2, stats["attemptCount"])
+        self.assertEqual(1, stats["recordedCount"])
+        self.assertEqual(1, stats["duplicateCount"])
 
     def test_첫_시도만_실패하면_재시도에서_처음_기록한다(self):
         event = self.event(self.get_ad("retry-once"))

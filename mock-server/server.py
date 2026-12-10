@@ -42,7 +42,7 @@ def banner_png():
 BANNER = banner_png()
 
 
-TRACKING_SCENARIOS = {"normal", "retry-once", "drop-response", "always-fail", "slow", "missing-url", "invalid-url"}
+TRACKING_SCENARIOS = {"normal", "retry-once", "drop-response", "always-fail", "slow", "missing-url", "invalid-url", "timeout-once"}
 
 
 class ImpressionStore:
@@ -85,7 +85,8 @@ class ImpressionStore:
             self._attempts.append({"adId": ad_id, "attempt": attempt, "result": result})
             # 기록은 응답보다 먼저 확정합니다. 응답만 유실돼도 최초 기록을 되돌리지 않습니다.
             disconnect = scenario == "drop-response" and attempt == 1
-            delay = 6 if scenario == "slow" else 0
+            # timeout-once는 첫 응답만 늦추고, 재시도에는 기록된 이벤트의 duplicate를 즉시 응답합니다.
+            delay = 6 if scenario == "slow" or (scenario == "timeout-once" and attempt == 1) else 0
             return 200, {"result": result, "adId": ad_id}, disconnect, delay
 
     def snapshot(self):
