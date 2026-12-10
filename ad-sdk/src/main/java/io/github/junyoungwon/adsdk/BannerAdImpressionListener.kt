@@ -14,6 +14,7 @@ package io.github.junyoungwon.adsdk
  * 광고 교체 후에도 등록을 유지합니다. View에 null을 등록하거나 destroy하면 SDK의 참조를 정리합니다.
  * 리스너 없이 조건을 충족한 과거 이벤트는 나중에 등록해도 소급하지 않습니다.
  * onImpression 호출은 프로젝트의 가시 면적과 연속 시간 조건을 충족했다는 뜻이며 서버 집계나 과금 완료가 아닙니다.
+ * 서버 전송은 이 리스너 등록과 독립적으로 실행하며, 전송 응답을 기다리거나 그 결과를 이 콜백으로 전달하지 않습니다.
  * 조건을 충족하지 않은 상태는 대기이며, 이 리스너는 노출 실패나 노출 종료 콜백을 제공하지 않습니다.
  */
 public interface BannerAdImpressionListener {

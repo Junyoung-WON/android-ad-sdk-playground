@@ -137,6 +137,17 @@ class BannerHttpSourceTest {
 
     private fun validBody() = """{"adId":"ad-1","imageUrl":"${server.url("/banner.png")}"}"""
 
+    @Test
+    fun 선택적인_전송_주소가_없거나_잘못돼도_광고_데이터는_로드한다() = runBlocking {
+        for (field in listOf("", ",\"impressionUrl\":null", ",\"impressionUrl\":\"file:///bad\"", ",\"impressionUrl\":42")) {
+            val body = validBody().dropLast(1) + field + "}"
+            server.enqueue(MockResponse().setBody(body))
+            val creative = source.fetch(request)
+            assertEquals("ad-1", creative.adId)
+            if (field.isEmpty() || field.endsWith("null")) assertNull(creative.impressionUrl) else assertNotNull(creative.impressionUrl)
+        }
+    }
+
     private suspend fun expectFailure(expected: Code, action: suspend () -> Any) {
         try {
             action()
